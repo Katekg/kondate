@@ -1451,8 +1451,8 @@ function dayNut(d, plans) {
   const t = { kcal: 0, p: 0, f: 0, c: 0 };
   const seen = new Set();
   (plans || S.plans).filter(p => p.date === d && !isSik(p)).forEach(p => { const k = p.meal + "|" + p.title; if (seen.has(k)) return; seen.add(k);
-    const n = isOut(p) ? OUT_EST[p.meal] : recipeOf(p.recipeId); if (!n) return;
-    ["kcal", "p", "f", "c"].forEach(k => { t[k] += +n[k] || 0; });
+    const n = isOut(p) ? OUT_EST[p.meal] : recipeOf(p.recipeId); if (!n) return; const f = isOut(p) ? 1 : eatPart(p);
+    ["kcal", "p", "f", "c"].forEach(k => { t[k] += (+n[k] || 0) * f; });
   });
   return t;
 }
@@ -1485,12 +1485,14 @@ function nutP(d, i, plans) {
     if (so && so !== i) { if (outM.has(p.meal)) return; outM.add(p.meal); ["kcal", "p", "f", "c"].forEach(k => { t[k] += OUT_EST[p.meal][k] || 0; }); return; }
     if (!eatsDish(p, i)) return;
     const key = p.meal + "|" + p.title; if (seen.has(key)) return; seen.add(key);
-    const n = isOut(p) ? OUT_EST[p.meal] : recipeOf(p.recipeId); if (!n) return;
-    ["kcal", "p", "f", "c"].forEach(k => { t[k] += (+n[k] || 0) * sh(i); });
+    const n = isOut(p) ? OUT_EST[p.meal] : recipeOf(p.recipeId); if (!n) return; const f = isOut(p) ? 1 : eatPart(p);
+    ["kcal", "p", "f", "c"].forEach(k => { t[k] += (+n[k] || 0) * sh(i) * f; });
   });
   dailyItems().forEach(it => { if ((!it.who || it.who === i) && dailyOn(d, it, plans)) ["kcal", "p", "f", "c"].forEach(k => { t[k] += +it[k] || 0; }); });
   return t;
 }
+// 2026-11-29: 献立の人数が食べる人の分より少ない料理（鮭1切れを2人で分けるなど、人数1で2人が食べる）は、栄養もその割合だけにする（1人分のレシピの栄養をそのまま足さない）
+const eatPart = p => { const n = +(p && p.people); if (!n) return 1; const so = soloOf(p.date, p.meal), w = dishWho(p), base = so ? sh(so) : w ? sh(w) : 2, r = n / base; return r >= .95 ? 1 : r; };
 // 2人の盛り分け: 料理は2人の目標カロリーの比で分けて食べる。sh(i) は「平均的な1人分」に対する、その人の量の倍率
 const sh = i => { const a = target(1).kcal, b = target(2).kcal; return a > 0 && b > 0 ? 2 * target(i).kcal / (a + b) : 1; };
 const shPct = i => Math.round(sh(i) * 50);
@@ -1715,7 +1717,7 @@ function openSlot(d, m) {
   const done = list.length && list.every(p => p.status === "作った");
   // レシピ元の画像（作り置きの料理も含める）
   const bkIds = [...new Set(uniq.map(p => p.recipeId).filter(id => id && bookPageOf(id)))];
-  const nOf = (k, i) => uniq.filter(p => !i || eatsDish(p, i)).reduce((t, p) => t + (isOut(p) ? OUT_EST[m][k] : +(recipeOf(p.recipeId) || {})[k] || 0), 0);
+  const nOf = (k, i) => uniq.filter(p => !i || eatsDish(p, i)).reduce((t, p) => t + (isOut(p) ? OUT_EST[m][k] : (+(recipeOf(p.recipeId) || {})[k] || 0) * eatPart(p)), 0);
   const kc = nOf("kcal"), pr = nOf("p");
   openSheet(`<h2>${fmtDay(d)} ${MEAL_LABEL[m]}${(st => st ? ` <small class="mst st-${st}" style="vertical-align:middle">${SLT[st]}</small>` : "")(slotTypeOf(d, m, list))}</h2>
     <div class="slotacts">${cooks.some(c => stepsOf(c.r).length) ? `<button class="btn alt" id="slCook">${done ? "📖 調理を振り返る" : "🍳 調理開始"}</button>` : cooks.some(c => ingsOf(c.r).length) && !done ? `<button class="btn alt" id="slCook">📦 在庫から引く</button>` : ""}<button class="btn ghost" id="slPhAdd">📷 ${ph ? "写真変更" : "写真追加"}</button>${bkIds.length ? `<button class="btn ghost" id="slBook">🖼 元の画像</button>` : ""}</div>
