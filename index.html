@@ -1091,8 +1091,14 @@ function matchStock(name, stock, noSub) {
   return stock.find(s => normName(s.name) === n) || stock.find(s => { const m = normName(s.name); return m.length >= 2 && n.length >= 2 && (n.includes(m) || m.includes(n)); }) || same || (noSub ? null : (subOf(name, stock) || {}).s) || null;
 }
 // 在庫に無い材料の代わりになる在庫（無ければ null）: { s: 在庫, use, amount, note }
+// 2026-11-29: 自分で決めた代用（買い物リストの「代用」から）。設定「代用」に {材料名: {use: 在庫の名前, rn, ru, sn, su}}（レシピの rn ru ＝ 在庫の sn su）。代用の表より先に使う
+let US_ = { t: null, v: {} };
+const userSubs = () => { const t = (S.settings || {})["代用"] || ""; if (US_.t !== t) { let v = {}; try { v = JSON.parse(t || "{}") || {}; } catch (e) {} US_ = { t, v }; } return US_.v; };
+const subsOf = k => { const u = userSubs()[k]; return u && u.use ? [{ use: u.use, amount: u.ru && u.su ? `${u.rn}${u.ru}＝${u.sn}${u.su}` : "同量", note: "自分で決めた代用", user: true }] : ING_SUB[k]; };
+// 自分で決めた代用の量: レシピの単位（ru）の量を、在庫の単位（su）に直す（その材料そのものが在庫にあるときは直さない）
+const userSubAmt = (name, amount) => { const u = userSubs()[normName(name)]; if (!u || !u.use || !u.ru || !u.su || !(+u.rn > 0) || !(+u.sn > 0)) return amount; if (matchStock(name, null, true)) return amount; const p = pqAll(amount).find(x => x.u === u.ru); return p ? `${exactNum(p.n * u.sn / u.rn)}${u.su}` : amount; };
 function subOf(name, stock) {
-  stock = stock || S.stock; const l = ING_SUB[normName(name)]; if (!l) return null;
+  stock = stock || S.stock; const l = subsOf(normName(name)); if (!l) return null;
   for (const o of l) { const s = matchStock(o.use.split("・")[0], stock, true); if (s && hasQty(s)) return { s, ...o }; }
   return null;
 }
@@ -1140,7 +1146,7 @@ function groupItems(x) {
   const m = new Map();
   // 野菜は、グラムで書かれた量も野菜の単位（本・個・袋）に直して数える（在庫と比べられるように）
   const toVeg = i => { const v = vegOf(i.name), n = v ? vegN(i.name, i.amount, v) : null; return n != null && n > 0 ? { ...i, amount: `${Math.round(n * 1000) / 1000}${v.u}` } : i; };
-  ingsOf(x.recipe).map(i => toVeg(riceIng({ name: i.name, amount: scaleExact(i.amount, k) }))).forEach(i => { const key = normName(i.name) || i.name, o = m.get(key); if (o) o.amount = sumAmounts([o.amount, i.amount]); else m.set(key, { ...i }); });
+  ingsOf(x.recipe).map(i => toVeg(riceIng({ name: i.name, amount: userSubAmt(i.name, scaleExact(i.amount, k)) }))).forEach(i => { const key = normName(i.name) || i.name, o = m.get(key); if (o) o.amount = sumAmounts([o.amount, i.amount]); else m.set(key, { ...i }); });
   return [...m.values()];
 }
 // 大さじ・小さじ → 「22.5ml(27g)」（在庫の単位が ml でも g でも比べられるように。重さは SPOON_G の値、無ければ水と同じ）
@@ -1931,8 +1937,9 @@ function stockRows(cooks) {
   cooks.forEach(c => ingsOf(c.r).forEach(i => {
     const amt = scaleAmount(i.amount, c.k); if (smallAmt(amt)) return;
     // 代用する材料は量の書き方が違うので、自動では引かない（材料を出す画面で残りを直す）
-    const s = matchStock(i.name, null, true); if (!s || s.qty === OUT) return;
-    const used = scaleExact(i.amount, c.k * partK(i.name)), x = rows.find(y => y.s.id === s.id);
+    // 2026-11-29: 自分で決めた代用（量の対応つき）は、代わりの在庫から引く
+    const us = !matchStock(i.name, null, true) && userSubs()[normName(i.name)], s = matchStock(i.name, null, true) || (us && us.ru && us.su ? (subOf(i.name) || {}).s : null); if (!s || s.qty === OUT) return;
+    const used = userSubAmt(i.name, scaleExact(i.amount, c.k * partK(i.name))), x = rows.find(y => y.s.id === s.id);
     if (x) { x.used.push(used); x.show.push(amt); } else rows.push({ s, used: [used], show: [amt] });
   }));
   rows.forEach(x => {
@@ -2112,7 +2119,7 @@ function stockFit() {
   // 2026-11-27: 材料名ごとに1回だけ在庫と照らす（在庫ごとに全レシピを回すと、初めて在庫タブを開くときに十数秒かかっていた）
   const hitOf = new Map(), subOf2 = new Map(), uses = new Map();
   const hit = n => { if (!hitOf.has(n)) { const m = matchStock(n); hitOf.set(n, m ? m.id : ""); } return hitOf.get(n); };
-  const subs = n => { const k = normName(n); if (!subOf2.has(k)) subOf2.set(k, (ING_SUB[k] || []).map(o => { const m = matchStock(o.use.split("・")[0], S.stock, true); return m ? m.id : ""; }).filter(Boolean)); return subOf2.get(k); };
+  const subs = n => { const k = normName(n); if (!subOf2.has(k)) subOf2.set(k, (subsOf(k) || []).map(o => { const m = matchStock(o.use.split("・")[0], S.stock, true); return m ? m.id : ""; }).filter(Boolean)); return subOf2.get(k); };
   const add = (id, u) => { if (!uses.has(id)) uses.set(id, []); uses.get(id).push(u); };
   book.forEach(r => ingsOf(r).forEach(i => { const id = hit(i.name); if (id) add(id, { r, amount: i.amount }); subs(i.name).forEach(sid => { if (sid !== id) add(sid, { r, amount: null }); }); }));
   S.stock.filter(s => isDryOrSeas(s) && hasQty(s) && !isRice(s.name) && !/押麦|麦$/.test(normName(s.name)) && !daily.has(normName(s.name)) && !/プロテイン/.test(s.name)).forEach(s => {
@@ -2125,6 +2132,34 @@ function stockFit() {
   SF_ = { key, v }; return v;
 }
 // 買い物リストの1品の詳しい情報
+// 買い物リストの「代用」: 代わりに使う在庫を選び、量の対応（レシピの1枚＝在庫の1切れ など）を入れて保存
+function openSubPick(i) {
+  if (!i) return;
+  const k = normName(i.name) || i.name, cur = userSubs()[k] || {}, ru0 = (pqAll(needText(i))[0] || {}).u || "";
+  const cats = String(S.settings["カテゴリ"] || "冷蔵室,瞬冷凍,野菜室,冷凍庫,コンロ下").split(",").map(x => x.trim()), ci = c => { const j = cats.indexOf(c); return j < 0 ? 99 : j; };
+  const list = S.stock.filter(s => s.qty && s.qty !== OUT).sort((a, b) => ci(a.cat) - ci(b.cat) || String(a.name).localeCompare(String(b.name), "ja"));
+  const uOf = s => (pqAll(s.qty)[0] || {}).u || "";
+  openSheet(`<h2>「${esc(i.name)}」の代用</h2><p class="note">代わりに使う在庫を選び、量の対応を入れて保存してください。次から、献立・買い物リスト・調理で、この在庫を代わりに使います。</p>
+    <input id="spQ" type="search" placeholder="在庫を探す（例: 鮭）">
+    <ul class="list spl" style="max-height:40vh;overflow:auto">${list.map(s => `<li data-t="${esc(kanaN(s.name))}"><label class="nm" style="flex:1;gap:8px;cursor:pointer"><input type="radio" name="sp" value="${esc(s.id)}" ${cur.use === s.name ? "checked" : ""}><span>${esc(s.name)}<small> ${esc(s.qty)}${s.cat ? "・" + esc(s.cat) : ""}</small></span></label></li>`).join("")}</ul>
+    <p class="note" style="margin-top:10px">量の対応</p>
+    <div class="row" style="gap:4px;flex-wrap:wrap;align-items:center">レシピの<input id="spRn" inputmode="decimal" value="${esc(cur.rn || 1)}" style="width:3.2em"><input id="spRu" value="${esc(cur.ru || ru0)}" style="width:3.2em">＝ 在庫の<input id="spSn" inputmode="decimal" value="${esc(cur.sn || 1)}" style="width:3.2em"><input id="spSu" value="${esc(cur.su || "")}" style="width:3.2em"></div>
+    <div class="grid2" style="margin-top:10px"><button class="btn" id="spGo">保存</button><button class="btn ghost" id="spNo">やめる</button></div>${cur.use ? `<button class="btn ghost wide" id="spDel" style="margin-top:8px">この代用をやめる（今は ${esc(cur.use)}）</button>` : ""}`);
+  const sel = () => { const r = document.querySelector('#sheetBody input[name=sp]:checked'); return r ? S.stock.find(s => s.id === r.value) : null; };
+  $("spQ").oninput = () => { const q = kanaN($("spQ").value); document.querySelectorAll("#sheetBody .spl li").forEach(li => { li.hidden = !!q && !li.dataset.t.includes(q); }); };
+  document.querySelectorAll("#sheetBody input[name=sp]").forEach(r => r.onchange = () => { const s = sel(); if (s) $("spSu").value = uOf(s); });
+  if (!cur.su && sel()) $("spSu").value = uOf(sel());
+  const num = t => { const m = String(t).trim().normalize("NFKC").match(/^(\d+)\/(\d+)$/); return m ? m[1] / m[2] : parseFloat(String(t).normalize("NFKC")); };
+  const save = async v => { busy(true, "保存しています…", "数秒で終わります"); try { S.settings["代用"] = v; await run("saveSetting", "代用", v); await load(); } catch (e) { alert(e.message); } busy(false); closeSheet(); };
+  $("spNo").onclick = () => closeSheet();
+  if ($("spDel")) $("spDel").onclick = () => { const all = { ...userSubs() }; delete all[k]; save(JSON.stringify(all)); };
+  $("spGo").onclick = () => {
+    const s = sel(); if (!s) { alert("代わりに使う在庫を選んでください"); return; }
+    const rn = num($("spRn").value), sn = num($("spSn").value), ru = $("spRu").value.trim(), su = $("spSu").value.trim();
+    if (!(rn > 0) || !(sn > 0)) { alert("量は数字で入れてください（1/2 のような分数も使えます）"); return; }
+    save(JSON.stringify({ ...userSubs(), [k]: { use: s.name, rn: exactNum(rn), ru, sn: exactNum(sn), su } }));
+  };
+}
 function openShopInfo(i) {
   if (!i) return;
   const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, g = guessExp(i.name, ""), cat = s ? s.cat : g.cat, ex = s && s.exp && s.exp > today() ? s.exp : g.exp;
@@ -2202,16 +2237,17 @@ function drawStock() {
     return h ? `<div class="cathead"><h3>${esc(c)}（${l.length}）</h3></div><ul class="tiles">${h}</ul>` : ""; }).join("");
   $("app").innerHTML = `<div class="h2row"><h2>在庫</h2><div class="btns"><button class="btn ghost" id="ruleBtn">📜 ルール</button><button class="btn ghost" id="ckBtn">📋 在庫確認</button><button class="btn" id="addBtn">＋ 追加</button></div></div>
     ${expiredCard()}
-    ${items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${esc(i.name)}<small>${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span>` : ""}必要: ${esc(needText(i))}・${(q => q ? `在庫: ${esc(q)}` : "在庫なし")(shopStockQ(i))}</small></button>${qtyBox(e.q || needText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : ""}
+    ${items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${esc(i.name)}<small>${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span>` : ""}必要: ${esc(needText(i))}・${(q => q ? `在庫: ${esc(q)}` : "在庫なし")(shopStockQ(i))}</small></button><button type="button" class="chip sbsub" data-i="${n}">代用</button>${qtyBox(e.q || needText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : ""}
     ${(() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })()}
     <section class="card"><div class="secthead"><h3>📌 今週使う在庫（${used.length}品）</h3>${period ? `<small>${period}</small>` : ""}</div>
       ${used.length ? byCatUse(used) : `<p class="note">献立で使う在庫はありません</p>`}
       ${missing.length ? `<p class="note red">在庫に無い材料: ${esc(missing.join("、"))}</p>` : ""}
       <p class="note">タイルをタップすると、使う量の確認と、量の修正ができます。</p>
       ${gs.length ? (lackSet.size ? `<div class="fixbox ng"><b>このままだと献立に足りない材料があります: ${esc([...lackSet].join("、"))}</b></div>` : `<div class="fixbox okk"><b>今の在庫で、予定の献立は全部作れます</b></div>`) : ""}</section>
-    <section class="card${sorting ? " sorting" : ""}" id="restSec"><div class="secthead"><h3>🧺 残る食材（${restList.length}品）</h3><span class="row" style="gap:6px;flex:none"><button class="chip" id="vegSet">📏 単位・買う単位</button><button class="chip" id="catEdit">✎ カテゴリ</button></span></div><p class="note">今週の献立で使ったあとに残る物です。今週使わない物は今ある量、今週使う物は使ったあとに残る量（「今週使った残り」）を出します。使い切る物は出ません。カテゴリの中は色の順に並びます。タイルを長押しすると、ほかのカテゴリへ移せます。</p>${byCat(restList) || `<p class="note">ありません</p>`}</section>`;
+    <section class="card${sorting ? " sorting" : ""}" id="restSec"><div class="secthead"><h3>🧺 残る食材（${restList.length}品）</h3><span class="row" style="gap:6px;flex:none"><button class="chip" id="vegSet">📏 単位・買う単位</button><button class="chip" id="catEdit">✎ カテゴリ</button></span></div><p class="note">今週の献立で使ったあとに残る物です。今週使わない物は今ある量、今週使う物は使ったあとに残る量（「今週使った残り」）を出します。使い切る物は出ません。カテゴリの中は色の順に並びます。タイルを長押しすると、ほかのカテゴリへ移せます。</p>${byCat(restList) || `<p class="note">ありません</p>`}</section>${(us => us.length ? `<section class="card"><h3>🔄 自分で決めた代用（${us.length}）</h3><p class="note">買い物リストの「代用」で決めた物です。レシピのこの材料は、在庫の物を代わりに使います。</p><ul class="list">${us.map(([k, u]) => `<li><span class="nm">${esc(k)} → <b>${esc(u.use)}</b><small>${u.ru && u.su ? `${esc(u.rn)}${esc(u.ru)}＝${esc(u.sn)}${esc(u.su)}` : "同量"}</small></span><button class="chip" data-usdel="${esc(k)}">やめる</button></li>`).join("")}</ul></section>` : "")(Object.entries(userSubs()).filter(([, u]) => u && u.use))}`;
   $("app").querySelectorAll(".tilebtn").forEach(b => b.onclick = () => { if (S.stockSort || S.lpFired) { S.lpFired = false; return; } openStockItem(b.dataset.id); });
   expiredBind($("app"), () => drawStock());
+  $("app").querySelectorAll("[data-usdel]").forEach(b => b.onclick = async () => { const k = b.dataset.usdel; if (!confirm(`「${k}」の代用をやめますか？`)) return; const all = { ...userSubs() }; delete all[k]; const v = JSON.stringify(all); busy(true, "保存しています…", "数秒で終わります"); try { S.settings["代用"] = v; await run("saveSetting", "代用", v); await load(); } catch (e) { alert(e.message); } busy(false); });
   stockSortSetup(cats);
   // 買い物リスト: チェックと量の直しは、画面を描き直しても残す（在庫に入れたら消す）
   const sbl = $("sbList");
@@ -2223,6 +2259,8 @@ function drawStock() {
     sbl.addEventListener("change", () => { keep(); upd(); }); sbl.addEventListener("input", keep);
     // 食材名をタップすると、必要な量・使う料理・期限の目安などを出す
     sbl.querySelectorAll(".sbinfo").forEach(b => b.onclick = () => openShopInfo(items[+b.dataset.i]));
+    // 2026-11-29: 「代用」: 在庫の物を選び、量の対応を入れると、次からその在庫を代わりに使う
+    sbl.querySelectorAll(".sbsub").forEach(b => b.onclick = () => openSubPick(items[+b.dataset.i]));
     $("sbAll").onclick = () => { const all = boxes().every(x => x.ck.checked); boxes().forEach(x => { x.ck.checked = !all; }); keep(); upd(); };
     upd();
     $("sbGo").onclick = async () => {
@@ -3055,8 +3093,8 @@ function ingState0(name, amount, k) {
   if (/^(水|湯|お湯|熱湯|冷水|酢水|ぬるま湯|氷水)$/.test(normName(name)) || isRice(name)) return { st: "ok" };
   const own = matchStock(name, null, true), n0 = normName(name);
   // 名前の一部だけ合う在庫（だし → 和風だし顆粒）は、代用の書き方があればそちらで出す
-  if (own && (normName(own.name) === n0 || !ING_SUB[n0])) return { st: "ok", s: own };
-  const sb = subOf(name) || (own && ING_SUB[n0] ? { s: own, ...ING_SUB[n0][0] } : null); if (sb) return { st: "sub", s: sb.s, sub: { ...sb, amount: dashiSub(n0, sb, scaleAmount(amount, k || 1)) || sb.amount } };
+  if (own && (normName(own.name) === n0 || !subsOf(n0))) return { st: "ok", s: own };
+  const sb = subOf(name) || (own && subsOf(n0) ? { s: own, ...subsOf(n0)[0] } : null); if (sb) return { st: "sub", s: sb.s, sub: { ...sb, amount: dashiSub(n0, sb, scaleAmount(amount, k || 1)) || sb.amount } };
   const nm = normName(name), seas = SPOON_G.some(([re]) => re.test(nm)) || LIQ_RE.test(nm) || /^(塩|砂糖|こしょう)/.test(nm);
   const a = scaleAmount(amount, k || 1), g = (pqAll(withGram(name, a)).find(p => p.u === "g") || {}).n;
   if ((!seas && (/少量|適量|好み|飾り/.test(a) || (g && g <= 30))) || isOptIng(name, a, seas)) return { st: "skip" };
@@ -3285,7 +3323,7 @@ function drawPrep() {
   // 同じ材料は、料理や分け方（下味・a など）が違っても1行にまとめる
   const ings = new Map(); cooks.forEach(c => ingsOf(c.r).forEach(i => { if (/^(水|湯|お湯|熱湯)$/.test(normName(i.name))) return;
     const b = ingBase(c.r, i.name), k = normName(b) || b, o = ings.get(k) || { name: i.name, show: b, st: ingState(i.name, i.amount, c.k), amts: [], per: [] }, a = withGram(i.name, scaleAmount(i.amount, c.k * kOf(i.name))) + lessTag(i.name); o.amts.push(a); o.per.push({ c, amt: a }); ings.set(k, o); }));
-  const list = [...ings.values()].map(i => { const s = i.st.st === "sub" ? i.st.s : matchStock(i.name, null, true), ri = s && i.st.st !== "sub" ? rows.findIndex(x => x.s.id === s.id) : -1; return { ...i, s, ri }; });
+  const list = [...ings.values()].map(i => { const s = i.st.st === "sub" ? i.st.s : matchStock(i.name, null, true), ri = s && (i.st.st !== "sub" || (i.st.sub && i.st.sub.user)) ? rows.findIndex(x => x.s.id === s.id) : -1; return { ...i, s, ri }; });
   // 調味料など、少しだけ使う物も在庫の量を直せるように（大さじ・小さじは ml の在庫なら引いておく）
   list.forEach(i => { if (done || !i.s || i.ri >= 0 || i.s.qty === OUT || i.st.st === "sub") return; const j = rows.findIndex(x => x.s.id === i.s.id); if (j >= 0) { i.ri = j; return; } let after = i.s.qty; i.amts.forEach(a => { const ml = spoonQ(i.name, a), r = ml ? subQty(after, ml) : null; if (r) after = r === "gone" ? "" : r; }); rows.push({ s: i.s, used: [], show: i.amts, after }); i.ri = rows.length - 1; });
   CK.prepList = list;
