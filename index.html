@@ -4458,7 +4458,8 @@ function rulePlan(tg, keepPlans, opt) {
   const lim = tolNut() / 100;
   [...new Set(meals.map(x => x.date))].forEach(d => {
     const has = (m, r) => r && meals.some(x => x.date === d && x.meal === m && x.recipe_id === r.id);
-    const adds = [["朝", MILK], ["夜", TOFU], ["夜", NATTO], ["朝", BANANA], ["昼", MILK]];
+    // 2026-11-30: 納豆を単品で足すのは朝だけ（夜ごはんに納豆だけを付けることはあまりない。本人の希望）
+    const adds = [["朝", MILK], ["夜", TOFU], ["朝", NATTO], ["朝", BANANA], ["昼", MILK]];
     // 納豆は週に6パック（3個入り2つ）まで（納豆ばかり足して、11パックの買い物になっていた）
     const nattoN = () => NATTO ? meals.filter(x => x.recipe_id === NATTO.id).length : 0;
     // 冷ややっこも週3回まで。1つの食事が4品以上になるときは足さない（主食・主菜・副菜・漬物にさらに足していた）
