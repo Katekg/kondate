@@ -4179,7 +4179,7 @@ async function askAi(prompt, meta) {
   if (S.jobFail) { S.jobFail = null; try { localStorage.removeItem("jobFail"); } catch (e) {} }
   meta = { ...meta, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: S.dealText || "" } };
   if (meta.grp == null && /■レシピ帳（/.test(prompt)) meta.grp = S.catGrp;
-  S.jobId = id; S.jobWait = { id, startedAt: Date.now(), auto: !!meta.auto, label: meta.auto ? "期限が近い物の使い道を考えています" : meta.kind === "ask" ? "頼んだことを考えています" : "献立を作成中です" };
+  S.jobId = id; S.jobWait = { id, startedAt: Date.now(), auto: !!meta.auto, label: jobLabel(meta) };
   // 頼んだらすぐ献立タブの一番上へ（上の帯で「作成中」が見える）。見ていた案はしまっておき、失敗したら戻す
   if (!meta.auto) { closeSheet(); if (S.draft) { S.holdDraft = S.draft; lsSet("draftHold", S.draft); S.draft = null; keepDraft(); } S.tab = "menu"; window.scrollTo(0, 0); }
   draw(); window.scrollTo(0, 0);
@@ -4253,6 +4253,9 @@ async function applyAi(res, meta, prompt, id) {
   S.tab = "menu"; draw(); window.scrollTo(0, 0);
   if (S.draft) chime();
 }
+// 作業中の帯の文。2026-11-30: 案を確かめて考え直しているときは、そう出す（「できました」の通知のあとに開くと、作成中の帯になって分かりにくかった）
+const jobLabel = m => { m = m || {}; if (m.auto) return "期限が近い物の使い道を考えています"; if (m.kind === "ask") return "頼んだことを考えています";
+  if (m.retried) return `献立を考え直しています（案に直すところがあったため${m.grp != null ? `・レシピ帳の${CAT_NAMES[m.grp]}グループで` : ""}）`; return "献立を作成中です"; };
 // シートに残っているAIの作業: できていれば案を出す／作業中なら知らせを出す
 async function takeJob(j) {
   if (!j || j.status === "used") { S.jobWait = null; return false; }
@@ -4261,7 +4264,7 @@ async function takeJob(j) {
   if (j.status === "error") { const m = jm(); if (!m.auto) failJob(j.result, j.id, m.prompt, m); else S.jobWait = null; return false; }
   // サーバーは数分ごとに「更新」を書く（混んでいるときは自動でやり直す・15分まで）。9分以上「更新」が無いなら、サーバー側で止まっている
   if (Date.now() - (j.beat || j.startedAt) >= 9 * 60e3) { const m = jm(); if (!m.auto) { if (S.jobFail && S.jobFail.id === j.id) return false; failJob("サーバーの作業が途中で止まりました。もう一度お願いします。", j.id, m.prompt, m); run("aiNotify", "サーバーの作業が途中で止まりました").catch(() => {}); } else S.jobWait = null; return false; }
-  S.jobWait = { ...j, auto: /"auto":true/.test(j.meta), label: (() => { try { return JSON.parse(j.meta).kind === "ask" ? "頼んだことを考えています" : "献立を作成中です"; } catch (e) { return "考えています"; } })() };
+  S.jobWait = { ...j, auto: /"auto":true/.test(j.meta), label: (() => { try { return jobLabel(JSON.parse(j.meta)); } catch (e) { return "考えています"; } })() };
   return false;
 }
 // うまくいかなかったとき: 上の知らせを「失敗しました」に変えて残す（アラートは、アプリを閉じている間だと見えないため）
@@ -4284,7 +4287,7 @@ function jobBanner() {
     if ($("jobRe")) $("jobRe").onclick = async () => {
       // サーバーでまだ考えている（9分以内に動いている）なら、頼み直さずに待つ
       const g = f.id ? await run0("aiJobGet").catch(() => null) : null;
-      if (g && g.id === f.id && g.status === "running" && Date.now() - (g.beat || g.startedAt) < 9 * 60e3) { S.jobFail = null; try { localStorage.removeItem("jobFail"); } catch (e) {} S.jobId = g.id; S.jobWait = { ...g, label: "献立を作成中です" }; draw(); return; }
+      if (g && g.id === f.id && g.status === "running" && Date.now() - (g.beat || g.startedAt) < 9 * 60e3) { S.jobFail = null; try { localStorage.removeItem("jobFail"); } catch (e) {} S.jobId = g.id; S.jobWait = { ...g, label: (() => { try { return jobLabel(JSON.parse(g.meta)); } catch (e) { return "献立を作成中です"; } })() }; draw(); return; }
       clr(); const { ctx, prompt: _p, retried, ...m } = f.meta || {}; askAi(f.prompt, m);
     };
     return;
