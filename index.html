@@ -685,6 +685,10 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .dish:has(.pm) .tag { flex: none; margin-left: 4px; }
 #toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: rgba(40, 40, 48, .92); color: #fff; padding: 8px 14px; border-radius: 14px; font-size: .82rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 9999; max-width: 90vw; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
+#updBar { position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); z-index: 9998; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--accent, #3c7a5a); color: #fff; font-size: .86rem; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+#updBar span { flex: 1; font-weight: 700; }
+#updBar button { border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 700; background: #fff; color: var(--accent, #3c7a5a); }
+#updBar .updX { background: transparent; color: #fff; padding: 6px 8px; }
 </style>
 </head>
 <body>
@@ -698,6 +702,25 @@ dl.kv dd { margin: 0; font-weight: 600; }
 <div class="busy" id="busy" hidden><div class="spin"></div><div id="busyText">考えています…</div><small>30秒〜1分ほどかかります</small></div>
 <script>/* 画面のプログラムが止まったとき、白い画面のままにせず原因を表示する */window.onerror=function(m,src,l,c){var p=document.createElement("pre");p.style.cssText="position:fixed;z-index:99;top:40px;left:0;right:0;background:#fee;color:#b00;white-space:pre-wrap;font-size:12px;padding:8px";p.textContent="エラーが出ました（この画面を撮ってClaudeに送ってください）\n"+m+" @"+l+":"+c;document.documentElement.appendChild(p);};</script>
 <script>
+// 2026-11-30: 新しい版の確認（開いた時・裏から戻った時）。公開ページの画面のプログラムが今のと違えば、上に「新しい版があります［更新する］」を出す。
+//   押すと読み直すだけ（キーなど、この端末に保存した物はそのまま）。版の番号は使わず、プログラムの中身をそのまま比べる
+const MAIN_SRC = document.currentScript ? document.currentScript.text : "";
+let updLast = 0;
+async function checkUpdate() {
+  if (!MAIN_SRC || Date.now() - updLast < 60000 || document.getElementById("updBar")) return; updLast = Date.now();
+  try {
+    const base = location.href.split("#")[0].split("?")[0], html = await (await fetch(base + "?v=" + Date.now(), { cache: "no-store" })).text();
+    const srcs = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).sort((a, b) => b.length - a.length);
+    if (!srcs[0] || srcs[0].length < 1000 || srcs[0] === MAIN_SRC) return;
+    const bar = document.createElement("div"); bar.id = "updBar";
+    bar.innerHTML = `<span>新しい版があります</span><button type="button">更新する</button><button type="button" class="updX" aria-label="閉じる">×</button>`;
+    bar.querySelector("button").onclick = () => location.replace(base + "?v=" + Date.now());
+    bar.querySelector(".updX").onclick = () => bar.remove();
+    document.body.appendChild(bar);
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+setTimeout(checkUpdate, 3000);
 // ===== テスト版（URLに ?test を付けて開く・2026-11-25）=====
 // 本番のシートは読むだけ。在庫・献立・設定などの変更は「テスト用データ」（設定シートの1行と、この端末）にだけ保存する
 const TEST = (() => { try { return /(^|[?&])test(=1|=on)?($|&)/.test(location.search.slice(1)); } catch (e) { return false; } })();
