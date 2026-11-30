@@ -1620,7 +1620,8 @@ const dishWho = p => !p ? 0 : p.who !== undefined ? +p.who || 0 : +whoMap()[p.da
 // 2026-11-30: 献立の料理ごとの人の印（🏠 家で食べる・🍱 弁当・❌ 食べない（外食・なし）・空欄 もう1人だけの料理）
 // 2026-11-30: 作るか作り置きか（🍳 作る・❄️ 作り置き）。そのまま食べる物（牛乳・納豆など）と外食には付けない
 const ckm = p => { if (!p || isOut(p) || /^single0/.test(p.recipeId || "")) return `<span class="ck"></span>`; const r = recipeOf(p.recipeId); if (!r || (!bookOf(r) && !/^白ごはん/.test(r.title) && ingsOf(r).length <= 1)) return `<span class="ck"></span>`; return `<span class="ck">${isLo(p) ? "❄️" : "🍳"}</span>`; };
-const pmk = (p, i) => { const so = soloOf(p.date, p.meal), w = dishWho(p), t = isOut(p) || (so && so !== i) ? "❌" : w && w !== i ? "" : bentoOf(p.date, p.meal) & i ? "🍱" : "🏠"; return `<i class="pm">${t}</i>`; };
+// 2026-11-30: 人ごとの印は 空欄＝家で食べる・🍱 弁当・❌ その料理を食べない（外食・なし・もう1人だけの料理）。🏠はやめた
+const pmk = (p, i) => { const so = soloOf(p.date, p.meal), w = dishWho(p), t = isOut(p) || (so && so !== i) || (w && w !== i) ? "❌" : bentoOf(p.date, p.meal) & i ? "🍱" : ""; return `<i class="pm">${t}</i>`; };
 const whoMark = p => (w => w ? `${esc(SET("人" + w))} ` : "")(dishWho(p));
 const eatsDish = (p, i) => { const w = dishWho(p); return !w || w === i; };
 async function saveWho(entries) {
