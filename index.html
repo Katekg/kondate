@@ -690,6 +690,23 @@ dl.kv dd { margin: 0; font-weight: 600; }
 #updBar button { border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 700; background: #fff; color: var(--accent, #3c7a5a); }
 #updBar .updX { background: transparent; color: #fff; padding: 6px 8px; }
 .mcbody .ck, .dish .ck { font-style: normal; width: 1.5rem; flex: none; text-align: center; font-size: .9rem; display: inline-block; border: 0; background: none; }
+/* 2026-11-30: トップ画面の食事は枠で囲まない。左に人ごとの印と🍳❄️の列（顔文字の真下）、食事の見出しは料理名の位置にそろえて上に */
+.daycard { --gut: 4.9rem; }
+.kc2 { display: grid; justify-content: start; gap: 0; padding-bottom: 10px !important; }
+.kc2 .kr { display: flex; align-items: baseline; }
+.kc2 .pm { font-style: normal; width: 1.7rem; flex: none; text-align: center; font-size: 1rem; }
+.daycard .mcards { gap: 14px; }
+.daycard .mcard, .daycard .mcard.empty, .daycard .mcard.done { background-color: transparent; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+.daycard .mcard.done .mcbody { opacity: .55; }
+.daycard .mcard .slcol { padding-left: var(--gut); }
+.daycard .mcbody > :not(.dl) { margin-left: var(--gut); }
+.daycard .mcard.hasph { padding: 6px 0; border-radius: 12px; }
+/* 2026-11-30: 人ごとの列は、顔文字から下まで細い縦の帯（うすい色と細い線）で見分けられるように */
+.daycard { position: relative; }
+.daycard::before, .daycard::after { content: ""; position: absolute; bottom: 10px; width: calc(1.7rem - 6px); border-radius: 999px; pointer-events: none; z-index: 0; }
+.daycard::before { left: calc(14px + 3px); top: 9px; background: color-mix(in srgb, var(--sky, #dceaf8) 55%, transparent); border: 1px solid color-mix(in srgb, var(--sky-ink, #3b6ea5) 25%, transparent); }
+.daycard::after { left: calc(14px + 1.7rem + 3px); top: calc(9px + 1.45rem); background: color-mix(in srgb, #f6d9e2 60%, transparent); border: 1px solid color-mix(in srgb, #c0607d 22%, transparent); }
+.daycard > * { position: relative; z-index: 1; }
 </style>
 </head>
 <body>
@@ -1725,8 +1742,7 @@ function drawMenu() {
     ${(l => l.length ? `<section class="card jobbn stack"><div><b>📕 本のレシピではない料理</b><small>${esc(uniqPlans(l).map(p => `${+p.date.slice(5, 7)}/${+p.date.slice(8)}${MEAL_LABEL[p.meal]}「${p.title}」`).join("・"))}</small></div><button class="chip" id="nbOpen" data-d="${l[0].date}" data-m="${l[0].meal === SIKOMI ? "夜" : l[0].meal}">開く</button></section>` : "")(notBookPlans())}
     ${future ? planCardHtml(ws) : ""}
     <section class="card daycard">
-      <button class="kcalrow" id="kcal"><span>${esc(SET("人1"))} <b class="${kOk(nutP(S.day, 1).kcal, t1.kcal)}">${Math.round(nutP(S.day, 1).kcal)}</b>/${t1.kcal}</span><span class="kdot">・</span><span>${esc(SET("人2"))} <b class="${kOk(nutP(S.day, 2).kcal, t2.kcal)}">${Math.round(nutP(S.day, 2).kcal)}</b>/${t2.kcal}</span><span class="kunit">kcal</span></button>
-      ${ps.length ? `<div class="pmhead"><i>${esc(SET("人1"))}</i><i>${esc(SET("人2"))}</i></div>` : ""}
+      <button class="kcalrow kc2" id="kcal"><span class="kr"><i class="pm">${esc(SET("人1"))}</i><span><b class="${kOk(nutP(S.day, 1).kcal, t1.kcal)}">${Math.round(nutP(S.day, 1).kcal)}</b>/${t1.kcal}<span class="kunit"> kcal</span></span></span><span class="kr"><i class="pm"></i><i class="pm">${esc(SET("人2"))}</i><span><b class="${kOk(nutP(S.day, 2).kcal, t2.kcal)}">${Math.round(nutP(S.day, 2).kcal)}</b>/${t2.kcal}<span class="kunit"> kcal</span></span></span></button>
       <div class="mcards">${MEALS_ALL.map(m => {
         const list = ps.filter(p => p.meal === m), uniq = uniqPlans(list);
         if (m === SIKOMI || (!list.length && m === "おやつ")) return "";   // 2026-11-29: 仕込みは別枠にせず、夜ごはんの中に出す（夜ごはんが終わってから気づかないように）
