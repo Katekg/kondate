@@ -1450,7 +1450,6 @@ function draw() {
   $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" ${S.tab === k ? "aria-current" : ""}>${l}${k === "stock" && n ? `<span class="badge">${n}</span>` : ""}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.stockSort = false; draw(); window.scrollTo(0, 0); });
   $("app").classList.remove("fill"); document.documentElement.classList.remove("lock");
-  if (S.tab === "menu" && S.draft && S.draft.meals) { drawDraft(); return; }
   ({ menu: drawMenu, stock: drawStock, recipes: drawRecipes, tools: drawTools })[S.tab]();
   jobBanner(); { const f = $("aiFab"); if (f) f.remove(); }
 }
@@ -1637,7 +1636,22 @@ function drawMenu() {
   const future = ws > curWs || noPlan, mon = new Date(S.day + "T00:00:00").getMonth() + 1;
   $("app").classList.toggle("fill", !future && ws <= curWs);
   document.documentElement.classList.toggle("lock", !future && ws <= curWs); if (!future && ws <= curWs) window.scrollTo(0, 0);
-  $("app").innerHTML = `<section class="card" style="position:relative"><span class="topr">${!future && we >= today() ? `<button class="srchbtn" id="reb">🗓 変更</button>` : ""}<button class="srchbtn" id="mSrch" aria-label="これまでの献立を材料で探す">🔍 探す</button></span>${!future ? topChips(ws) : ""}<button class="monthbtn" id="mCal">${mon}月 ▾</button><div class="daystrip" style="grid-template-columns:auto repeat(${days.length}, minmax(0, 1fr)) auto"><button class="nav" id="wPrev">‹</button>${days.map((d, i) => { const w = new Date(d + "T00:00:00").getDay(); return `<button class="dbtn${d === today() ? " today" : ""}${w === 0 ? " sun" : w === 6 ? " sat" : ""}${i === 0 ? " shop" : ""}" data-d="${d}" ${d === S.day ? "aria-current" : ""}${i === 0 ? ` title="買い物の日${shopDayTag(d) ? "（" + shopDayTag(d) + "）" : ""}"` : ""}><small>${i === 0 ? "🛒" : ""}${"日月火水木金土"[w]}</small><b>${+d.slice(8)}</b><i class="${S.plans.some(p => p.date === d) ? "" : "none"}"></i></button>`; }).join("")}<button class="nav" id="wNext">›</button></div><p class="shopline">🛒 買い物の日 ${+ws.slice(5, 7)}/${+ws.slice(8)}（${"日月火水木金土"[new Date(ws + "T00:00:00").getDay()]}）${shopDayTag(ws) ? `・${shopDayTag(ws)}` : ""} 〜 ${+we.slice(5, 7)}/${+we.slice(8)}（${days.length}日）</p></section>
+  // 2026-11-30: 日付の行（上の帯）は、献立の案を見ている時も残す。案は、案の週を開いている時だけ出す
+  const head = `<section class="card" style="position:relative"><span class="topr">${!future && we >= today() ? `<button class="srchbtn" id="reb">🗓 変更</button>` : ""}<button class="srchbtn" id="mSrch" aria-label="これまでの献立を材料で探す">🔍 探す</button></span>${!future ? topChips(ws) : ""}<button class="monthbtn" id="mCal">${mon}月 ▾</button><div class="daystrip" style="grid-template-columns:auto repeat(${days.length}, minmax(0, 1fr)) auto"><button class="nav" id="wPrev">‹</button>${days.map((d, i) => { const w = new Date(d + "T00:00:00").getDay(); return `<button class="dbtn${d === today() ? " today" : ""}${w === 0 ? " sun" : w === 6 ? " sat" : ""}${i === 0 ? " shop" : ""}" data-d="${d}" ${d === S.day ? "aria-current" : ""}${i === 0 ? ` title="買い物の日${shopDayTag(d) ? "（" + shopDayTag(d) + "）" : ""}"` : ""}><small>${i === 0 ? "🛒" : ""}${"日月火水木金土"[w]}</small><b>${+d.slice(8)}</b><i class="${S.plans.some(p => p.date === d) ? "" : "none"}"></i></button>`; }).join("")}<button class="nav" id="wNext">›</button></div><p class="shopline">🛒 買い物の日 ${+ws.slice(5, 7)}/${+ws.slice(8)}（${"日月火水木金土"[new Date(ws + "T00:00:00").getDay()]}）${shopDayTag(ws) ? `・${shopDayTag(ws)}` : ""} 〜 ${+we.slice(5, 7)}/${+we.slice(8)}（${days.length}日）</p></section>`;
+  const dd = S.draft && S.draft.meals ? [...new Set(S.draft.meals.map(m => m.date))].sort() : [], showDraft = dd.some(d => d >= ws && d <= we);
+  const bindHead = () => {
+    $("app").querySelectorAll(".dbtn").forEach(b => b.onclick = () => { S.day = b.dataset.d; drawMenu(); });
+    $("wPrev").onclick = () => { S.day = weekStartOf(shiftDay(ws, -1)); drawMenu(); };
+    $("wNext").onclick = () => { S.day = nextWeekOf(ws); drawMenu(); };
+    $("mCal").onclick = () => openCalendar(S.day.slice(0, 7));
+    $("mSrch").onclick = openSearch;
+    const rb = $("reb"); if (rb) rb.onclick = () => openRebuild(ws);
+    if ($("dfShow")) $("dfShow").onclick = () => { S.day = dd[0]; drawMenu(); window.scrollTo(0, 0); };
+    bindTopChips(ws);
+  };
+  if (showDraft) { $("app").classList.remove("fill"); document.documentElement.classList.remove("lock"); $("app").innerHTML = head + `<div id="draftHost"></div>`; bindHead(); drawDraft(); return; }
+  $("app").innerHTML = `${head}
+    ${dd.length ? `<section class="card jobbn stack"><div><b>📝 献立の案があります（まだ決めていません）</b><small>${+dd[0].slice(5, 7)}/${+dd[0].slice(8)}〜${+dd[dd.length - 1].slice(5, 7)}/${+dd[dd.length - 1].slice(8)} の案</small></div><button class="chip" id="dfShow">見る</button></section>` : ""}
     ${lsGet("buyChk") ? `<section class="card jobbn stack"><div><b>🧾 買った物の確認がまだです</b><small>量の直し・合計金額の入力</small></div><button class="chip" id="bcOpen">開く</button></section>` : ""}
     ${(l => l.length ? `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${esc(l.map(x => `${x.s.name} ${x.left}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}）`).join("・"))}</small></div><button type="button" class="chip" id="wasteExp">期限確認</button></section>` : "")(S.tab === "menu" ? wasteRaw() : [])}
     ${(l => l.length ? `<section class="card jobbn stack"><div><b>📕 本のレシピではない料理</b><small>${esc(uniqPlans(l).map(p => `${+p.date.slice(5, 7)}/${+p.date.slice(8)}${MEAL_LABEL[p.meal]}「${p.title}」`).join("・"))}</small></div><button class="chip" id="nbOpen" data-d="${l[0].date}" data-m="${l[0].meal === SIKOMI ? "夜" : l[0].meal}">開く</button></section>` : "")(notBookPlans())}
@@ -1653,18 +1667,12 @@ function drawMenu() {
         return `<button class="mcard s-${m}${list.length ? "" : " empty"}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="slcol"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span><span class="mcbody">${uniq.length ? uniq.map(p => `<span>${whoMark(p)}${esc(p.title)}${isOut(p) ? `<span class="tag">食後に内容を入力</span>` : ""}</span>`).join("") : sik.length ? "" : `<span class="mcempty">まだ空き</span>`}${sik.map(p => `<span class="mcsik">🥒 ＋仕込み: ${esc(p.title)}${p.status === "作った" ? `<span class="tag">済</span>` : ""}</span>`).join("")}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span><span class="mcgo">›</span></button>`;
       }).join("")}</div>
 </section>`;
-  $("app").querySelectorAll(".dbtn").forEach(b => b.onclick = () => { S.day = b.dataset.d; drawMenu(); });
-  $("wPrev").onclick = () => { S.day = weekStartOf(shiftDay(ws, -1)); drawMenu(); };
-  $("wNext").onclick = () => { S.day = nextWeekOf(ws); drawMenu(); };
-  $("mCal").onclick = () => openCalendar(S.day.slice(0, 7));
-  $("mSrch").onclick = openSearch;
+  bindHead();
   if ($("bcOpen")) $("bcOpen").onclick = openBuyCheck;
   if ($("nbOpen")) $("nbOpen").onclick = e => { S.day = e.currentTarget.dataset.d; openSlot(S.day, e.currentTarget.dataset.m); };
   $("kcal").onclick = () => openNutri(S.day);
   $("app").querySelectorAll(".mcard").forEach(b => b.onclick = () => openSlot(S.day, b.dataset.m));
-  const rb = $("reb"); if (rb) rb.onclick = () => openRebuild(ws);
   autoSikomi();
-  bindTopChips(ws);
   if (future) bindPlanCard(ws);
 }
 // ===== 📋 今日やること（献立から、今日することを順に出す。タップで済みにできる） =====
@@ -4921,7 +4929,7 @@ function drawDraft() {
   const { tg, nutOf, short } = nutShort(st.plans, days);
   const lim = budgetFor(days, (d, m) => { const l = st.plans.filter(p => p.date === d && p.meal === m); return !l.length || l.every(isOut); });
   const lo = leftovers(st.plans), extra = items.filter(i => i.rest);   // extra: 売っている単位で買って余る野菜
-  $("app").innerHTML = `<h2>${D.mode === "week" ? "🛒 1週間の献立の案" : "🔄 組み直しの案"}</h2>
+  ($("draftHost") || $("app")).innerHTML = `<h2>${D.mode === "week" ? "🛒 1週間の献立の案" : "🔄 組み直しの案"}</h2>
     ${D.note ? `<p class="note">${esc(D.note)}</p>` : ""}
     ${D.mode === "fix" && draftLacks(D).length ? `<div class="msg">この案でも足りない材料があります: ${esc(draftLacks(D).join("、"))}。買い物リストに入ります。</div>` : ""}
     ${short.length ? `<div class="msg">目標より少ない日があります: ${short.map(x => `${fmtDay(x.d)} 約${Math.round(x.n.kcal)}kcal（${x.pc}%）`).join("、")}</div>` : ""}
