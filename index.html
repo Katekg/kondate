@@ -690,31 +690,32 @@ dl.kv dd { margin: 0; font-weight: 600; }
 #updBar button { border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 700; background: #fff; color: var(--accent, #3c7a5a); }
 #updBar .updX { background: transparent; color: #fff; padding: 6px 8px; }
 .mcbody .ck, .dish .ck { font-style: normal; width: 1.5rem; flex: none; text-align: center; font-size: .9rem; display: inline-block; border: 0; background: none; }
-/* 2026-11-30: トップ画面の食事は枠で囲まない。左に人ごとの印と🍳❄️の列（顔文字の真下）、食事の見出しは料理名の位置にそろえて上に */
-.daycard { --gut: 3.8rem; }
-.daycard .mcbody .dl .dt { margin-left: .4rem; }
-.dish .pm + .pm { margin-right: .3rem; }
-.kc2 { display: grid; justify-content: start; gap: 0; padding-bottom: 10px !important; }
+/* 2026-11-30（3回め）: トップ画面の食事は、左に人ごとの印の列、右に料理名の枠。印は2人とも同じなら真ん中に1つ。
+   作った済みは枠をグレーに（文字はうすくしない）。写真は料理名の枠の中だけに敷く。今の週は食事の間の空きを均等に */
+.daycard { --pmw: 3.4rem; --gut: calc(var(--pmw) + 6px); }
+.kc2 { display: grid; justify-content: start; gap: 0; padding-bottom: 8px !important; }
 .kc2 .kr { display: flex; align-items: baseline; }
 .kc2 .pm { font-style: normal; width: 1.7rem; flex: none; text-align: center; font-size: 1rem; }
-.daycard .mcards { gap: 14px; }
-.daycard .mcard, .daycard .mcard.empty, .daycard .mcard.done { background-color: transparent; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
-.daycard .mcard.done .mcbody { opacity: .55; }
+.daycard .mcards { gap: 12px; }
+.daycard .mcard, .daycard .mcard.empty, .daycard .mcard.done, .daycard .mcard.hasph { background: transparent; background-image: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; gap: 4px 6px; }
 .daycard .mcard .slcol { padding-left: var(--gut); }
-.daycard .mcbody > :not(.dl) { margin-left: var(--gut); }
-.daycard .mcard.hasph { padding: 6px 0; border-radius: 12px; }
-/* 2026-11-30: 人ごとの列は、顔文字から下まで細い縦の帯（うすい色と細い線）で見分けられるように */
-.daycard { position: relative; }
-.daycard::before, .daycard::after { content: ""; position: absolute; bottom: 10px; width: calc(1.7rem - 6px); border-radius: 999px; pointer-events: none; z-index: 0; }
-.daycard::before { left: calc(14px + 3px); top: 9px; background: color-mix(in srgb, var(--sky, #dceaf8) 55%, transparent); border: 1px solid color-mix(in srgb, var(--sky-ink, #3b6ea5) 25%, transparent); }
-.daycard::after { left: calc(14px + 1.7rem + 3px); top: calc(9px + 1.45rem); background: color-mix(in srgb, #f6d9e2 60%, transparent); border: 1px solid color-mix(in srgb, #c0607d 22%, transparent); }
-.daycard > * { position: relative; z-index: 1; }
-/* 2026-11-30: 枠を外したので、今の週（1日分を画面に収める表示）でも食事は中身の高さのまま並べる（均等に広げると大きな空きが出ていた） */
+.daycard .mc2 { display: flex; align-items: flex-start; gap: 6px; }
+.daycard .pmcol { width: var(--pmw); flex: none; display: grid; padding-top: 7px; }
+.daycard .pmr { display: flex; height: 1.55rem; align-items: center; }
+.daycard .pmr .pm { width: 1.7rem; text-align: center; font-style: normal; font-size: .95rem; }
+.daycard .pmr .pm.both { width: var(--pmw); }
+.daycard .dbox { flex: 1; min-width: 0; display: grid; align-content: start; gap: 0; border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px; background: var(--surface); }
+.daycard .dbox .dt { display: block; height: 1.55rem; line-height: 1.55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daycard .dbox .tag { justify-self: start; margin-top: 2px; }
+.daycard .mcard.done .dbox { background: #e9e8ee; }
+.daycard .mcard.hasph .dbox { background-image: linear-gradient(color-mix(in srgb, var(--surface) 55%, transparent), color-mix(in srgb, var(--surface) 55%, transparent)), var(--ph); background-size: cover; background-position: center; }
+.daycard .mcard.hasph.done .dbox { background-image: linear-gradient(color-mix(in srgb, #e9e8ee 60%, transparent), color-mix(in srgb, #e9e8ee 60%, transparent)), var(--ph); }
+.daycard .mcard.empty .dbox { border-style: dashed; background: transparent; }
 main.fill .daycard .mcard, html.lock main.fill .daycard .mcard { flex: 0 1 auto; }
-/* 写真は、料理名の側（人の列の帯より右）だけに敷き、うすい白を重ねて文字を読みやすく */
-.daycard .mcard.hasph { background-image: none !important; position: relative; padding: 6px 0; }
-.daycard .mcard.hasph::before { content: ""; position: absolute; left: calc(var(--gut) - 8px); right: 0; top: 0; bottom: 0; border-radius: 12px; background-image: linear-gradient(color-mix(in srgb, var(--surface) 58%, transparent), color-mix(in srgb, var(--surface) 58%, transparent)), var(--ph); background-size: cover; background-position: center; z-index: 0; }
-.daycard .mcard.hasph > * { position: relative; z-index: 1; }
+main.fill .daycard .mcards { justify-content: space-evenly; }
+.dish .pmr { display: inline-flex; width: 3.4rem; flex: none; margin-right: .3rem; }
+.dish .pmr .pm { width: 1.7rem; text-align: center; font-style: normal; }
+.dish .pmr .pm.both { width: 3.4rem; }
 </style>
 </head>
 <body>
@@ -1646,7 +1647,10 @@ const dishWho = p => !p ? 0 : p.who !== undefined ? +p.who || 0 : +whoMap()[p.da
 // 2026-11-30: 人ごとの列の印（顔文字の真下）: 🍳 家で作った物・❄️ 家で作り置き・🍱 弁当・❌ その料理を食べない（外食・なし・もう1人だけの料理）。
 //   牛乳・納豆のようなそのまま食べる物は、家で食べる時は空欄
 const cookMk = p => { if (!p || /^single0/.test(p.recipeId || "")) return ""; const r = recipeOf(p.recipeId); if (!r || (!bookOf(r) && !/^白ごはん/.test(r.title) && ingsOf(r).length <= 1)) return ""; return isLo(p) ? "❄️" : "🍳"; };
-const pmk = (p, i) => { const so = soloOf(p.date, p.meal), w = dishWho(p), t = isOut(p) || (so && so !== i) || (w && w !== i) ? "❌" : bentoOf(p.date, p.meal) & i ? "🍱" : cookMk(p); return `<i class="pm">${t}</i>`; };
+const pmt = (p, i) => { const so = soloOf(p.date, p.meal), w = dishWho(p); return isOut(p) || (so && so !== i) || (w && w !== i) ? "❌" : bentoOf(p.date, p.meal) & i ? "🍱" : cookMk(p); };
+const pmk = (p, i) => `<i class="pm">${pmt(p, i)}</i>`;
+// 1行分の印: 2人とも同じなら真ん中に1つ、違えば人1・人2の順に
+const pmrow = p => { const a = pmt(p, 1), b = pmt(p, 2); return `<span class="pmr">${a === b ? `<i class="pm both">${a}</i>` : `<i class="pm">${a}</i><i class="pm">${b}</i>`}</span>`; };
 const whoMark = p => (w => w ? `${esc(SET("人" + w))} ` : "")(dishWho(p));
 const eatsDish = (p, i) => { const w = dishWho(p); return !w || w === i; };
 async function saveWho(entries) {
@@ -1757,7 +1761,7 @@ function drawMenu() {
         const sik = m === "夜" ? uniqPlans(ps.filter(isSik)) : [];
         const lk = uniq.some(p => { const g = gs.find(x => x.ids.includes(p.id)); return g && lacksOf(g).length; }), done = list.length && list.every(p => p.status === "作った");
         const ph = photoOf(S.day, m), kcOf = i => m === SIKOMI ? 0 : uniq.filter(p => eatsDish(p, i)).reduce((s, p) => s + (isOut(p) ? OUT_EST[m].kcal : +(recipeOf(p.recipeId) || {}).kcal || 0), 0), kc = Math.max(kcOf(1), kcOf(2));
-        return `<button class="mcard s-${m}${list.length ? "" : " empty"}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="slcol"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span><span class="mcbody">${uniq.length ? uniq.map(p => `<span class="dl">${pmk(p, 1)}${pmk(p, 2)}<span class="dt">${esc(p.title)}</span>${isOut(p) ? `<span class="tag">食後に内容を入力</span>` : ""}</span>`).join("") : sik.length ? "" : `<span class="mcempty">まだ空き</span>`}${sik.map(p => `<span class="mcsik">🥒 ＋仕込み: ${esc(p.title)}${p.status === "作った" ? `<span class="tag">済</span>` : ""}</span>`).join("")}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span><span class="mcgo">›</span></button>`;
+        return `<button class="mcard s-${m}${list.length ? "" : " empty"}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="slcol"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span><span class="mcbody mc2"><span class="pmcol">${uniq.map(pmrow).join("")}</span><span class="dbox">${uniq.length ? uniq.map(p => `<span class="dt">${esc(p.title)}${isOut(p) ? ` <span class="tag">食後に内容を入力</span>` : ""}</span>`).join("") : sik.length ? "" : `<span class="mcempty">まだ空き</span>`}${sik.map(p => `<span class="mcsik">🥒 ＋仕込み: ${esc(p.title)}${p.status === "作った" ? `<span class="tag">済</span>` : ""}</span>`).join("")}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
       }).join("")}</div>
 </section>`;
   bindHead();
@@ -5110,7 +5114,7 @@ function drawDraft() {
     ${D.note ? `<p class="note">${esc(D.note)}</p>` : ""}
     ${D.mode === "fix" && draftLacks(D).length ? `<div class="msg">この案でも足りない材料があります: ${esc(draftLacks(D).join("、"))}。買い物リストに入ります。</div>` : ""}
     ${short.length ? `<div class="msg">目標より少ない日があります: ${short.map(x => `${fmtDay(x.d)} 約${Math.round(x.n.kcal)}kcal（${x.pc}%）`).join("、")}</div>` : ""}
-    ${days.map(d => { const x = nutOf(d); return `<section class="card"><h3>${fmtDay(d)} <small class="${x.pc < tolNut() || x.pp < tolNut() ? "red" : "note"}" style="font-weight:400">1人 約${Math.round(x.n.kcal)}kcal・P${Math.round(x.n.p)}（目標の${x.pc}%）</small></h3><div class="pmhead" style="padding:4px 0 2px calc(3.6em + 6px)"><i>${esc(SET("人1"))}</i><i>${esc(SET("人2"))}</i></div>${MEALS_ALL.map(m => { const l = D.meals.filter(x => x.date === d && x.meal === m); return l.length ? `<div class="meal"><b>${MEAL_LABEL[m]}</b><div>${l.map(x => `<button class="dish" data-dish="${esc(x.dish)}">${(q => pmk(q, 1) + pmk(q, 2))({ date: x.date, meal: x.meal === SIKOMI ? "夜" : x.meal, who: x.who || 0, recipeId: x.recipe_id, leftover: x.leftover ? "TRUE" : "" })}${esc(x.dish)}</button>`).join("")}</div></div>` : ""; }).join("")}</section>`; }).join("")}
+    ${days.map(d => { const x = nutOf(d); return `<section class="card"><h3>${fmtDay(d)} <small class="${x.pc < tolNut() || x.pp < tolNut() ? "red" : "note"}" style="font-weight:400">1人 約${Math.round(x.n.kcal)}kcal・P${Math.round(x.n.p)}（目標の${x.pc}%）</small></h3><div class="pmhead" style="padding:4px 0 2px calc(3.6em + 6px)"><i>${esc(SET("人1"))}</i><i>${esc(SET("人2"))}</i></div>${MEALS_ALL.map(m => { const l = D.meals.filter(x => x.date === d && x.meal === m); return l.length ? `<div class="meal"><b>${MEAL_LABEL[m]}</b><div>${l.map(x => `<button class="dish" data-dish="${esc(x.dish)}">${pmrow({ date: x.date, meal: x.meal === SIKOMI ? "夜" : x.meal, who: x.who || 0, recipeId: x.recipe_id, leftover: x.leftover ? "TRUE" : "" })}${esc(x.dish)}</button>`).join("")}</div></div>` : ""; }).join("")}</section>`; }).join("")}
     ${(() => { const l = D.mode === "week" ? staleSeasonings(S.plans.filter(p => !st.removeIds.includes(p.id))) : []; if (!l.length) return ""; const used = new Set(st.newPlans.flatMap(p => ingsOf(recipeOf(p.recipeId)).map(i => (matchStock(i.name) || {}).id))); return `<p class="note">🧂 久しぶりの調味料: ${l.map(x => `${esc(x.name)}${used.has(x.id) ? " ✓" : ""}`).join("、")}（✓はこの案で使用）</p>`; })()}
     <section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3></div>
       ${items.length ? `<p class="note">「この献立で決める」を押すと、このリストが在庫タブの買い物リストになります。お店ではそれを見て買い、帰ったら買った物にチェックして「在庫へ」を押します。</p>
