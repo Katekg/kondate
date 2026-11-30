@@ -4428,7 +4428,9 @@ function rulePlan(tg, keepPlans, opt) {
       meals.push({ date: day.d, meal: "仕込み", dish: pk.r.title, people: 1, who: 0, leftover: false, recipe_id: pk.id }); commit(pk, day.d);
       // 同じ野菜の副菜がある夜には付けない（白菜の漬物が2つ並ばないように）
       // 2026-11-30: 夜だけでなく、その日の昼（作り置き）も見る（昼に白菜のゆずこしょう漬け、夜に細切り白菜漬け、になっていた）
-      const pm = pk.main, vb = pm && vegBase(pm), okD = z => !meals.some(y => y.date === z.d && y.meal !== "仕込み" && (m2 => m2 && (m2 === pm || (vb && (vegBase(m2) || {}).name === vb.name)))((info.get(y.recipe_id) || {}).main));
+      const pm = pk.main, vb = pm && vegBase(pm), okD = z => !meals.some(y => y.date === z.d && y.meal !== "仕込み" && (m2 => m2 && (m2 === pm || (vb && (vegBase(m2) || {}).name === vb.name)))((info.get(y.recipe_id) || {}).main))
+        // 前後の日に似た料理（白菜のゆずこしょう漬け など）がある夜にも付けない（アプリの「似た料理あり」と同じ見方）
+        && !meals.some(y => [shiftDay(z.d, -1), z.d, shiftDay(z.d, 1)].includes(y.date) && y.meal !== "仕込み" && y.recipe_id !== pk.id && likeF(pk.r, (info.get(y.recipe_id) || {}).r));
       dins.filter(z => z.d > day.d && okD(z)).slice(0, 2).forEach(z => push(z.d, "夜", pk.r, true));
       break;
     }
@@ -4469,7 +4471,7 @@ async function startWeek(wish, fixText, opts) {
   const keepPlans = S.plans.filter(p => !removeIds.includes(p.id));
   const slotTypesNew = Object.fromEntries(sl.list.filter(x => x.st !== "skip" || !S.plans.some(p => p.date === x.d && p.meal === x.m && p.status !== "作った")).map(x => [x.d + "|" + x.m, x.st]));
   // 2026-11-30: 献立はAIを使わず、決まりとタグでその場で組む（AIで考える仕組みはやめた）。fixText は「変えてほしいこと」（食材・料理の言葉を優先する）
-  const meta = { mode: "week", slotTypes: slotTypesNew, removeIds, slotKeys: [...keys], outKeys: tg.filter(x => x.st === "out").map(x => x.d + "|" + x.m), clearKeys, mustUse: opts.mustUse || [], retried: true, rule: true, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: "" } };
+  const meta = { mode: "week", wish: wish || "", slotTypes: slotTypesNew, removeIds, slotKeys: [...keys], outKeys: tg.filter(x => x.st === "out").map(x => x.d + "|" + x.m), clearKeys, mustUse: opts.mustUse || [], retried: true, rule: true, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: "" } };
   busy(true, "献立を組んでいます…", "数秒で終わります");
   let res; try { res = rulePlan(tg, keepPlans, { wish: [wish, fixText].filter(Boolean).join("、"), mustUse: opts.mustUse || [], seed: opts.seed || "", avoid: opts.avoid || [], ...(opts.cw ? { cw: opts.cw, cheap: !!opts.cheap } : {}) }); } catch (e) { busy(false); alert("献立を組めませんでした: " + e.message); return; }
   busy(false); if (!res.meals.length) { alert("組める料理が見つかりませんでした"); return; }
@@ -4925,12 +4927,15 @@ function drawDraft() {
   $("dfDrop").onclick = () => { if (confirm("この案を捨てますか？")) { S.draft = null; keepDraft(); draw(); } };
   // 組み直す: 同じ枠を、別の並び（seed）・希望・使い切りたい食材で組み直す
   const redo = (t, opts) => { takeSpent(); const mu = { mustUse: [...pick], seed: String(Date.now()), avoid: D.meals.filter(m => !m.leftover && m.recipe_id).map(m => m.recipe_id), ...(opts || {}) };
-    if (D.kind === "lo") useLeftovers(pick.size ? leftovers(S.plans).filter(x => pick.has(x.s.id)) : leftovers(S.plans), t, mu);
-    else if (D.mode === "week") startWeek("", t, mu);
-    else ruleRedo(D.slotKeys || [], D.removeIds || [], { mode: "fix", picked: D.picked || [] }, { wish: t || "", mustUse: mu.mustUse, seed: mu.seed, avoid: mu.avoid }); };
+    // 2026-11-30: 最初に入れた希望の食材（D.wish）も残して組み直す（「別の案」「安く組み直す」で鮭の希望が消えていた）
+    if (D.kind === "lo") return useLeftovers(pick.size ? leftovers(S.plans).filter(x => pick.has(x.s.id)) : leftovers(S.plans), t, mu);
+    else if (D.mode === "week") return startWeek(D.wish || "", t, mu);
+    else return ruleRedo(D.slotKeys || [], D.removeIds || [], { mode: "fix", picked: D.picked || [] }, { wish: t || "", mustUse: mu.mustUse, seed: mu.seed, avoid: mu.avoid }); };
   const wish = () => $("fixText").value.trim();
   $("dfAgain").onclick = () => redo(wish());
-  if ($("dfCheap")) $("dfCheap").onclick = () => redo(wish(), { avoid: dear.map(x => x.id), seed: String(Date.now()), cw: 2, cheap: true });
+  // 安くならなかった時は、前の案に戻して伝える
+  if ($("dfCheap")) $("dfCheap").onclick = async () => { const prev = D, c0 = +D.cost || 0; await redo(wish(), { avoid: dear.map(x => x.id), seed: String(Date.now()), cw: 2, cheap: true });
+    if (S.draft && S.draft !== prev && c0 && (+S.draft.cost || 0) >= c0) { S.draft = prev; keepDraft(); drawDraft(); alert("これ以上は安くできませんでした。高い料理を「変えてほしいこと」で別の料理にするか、予算の目安を見直してください。"); } };
   $("app").querySelectorAll("[data-lp]").forEach(b => b.onclick = () => { const id = b.dataset.lp; pick.has(id) ? pick.delete(id) : pick.add(id); drawDraft(); });
   const lb = $("loBtn"); if (lb) lb.onclick = () => { if (!pick.size) { D.loMode = !D.loMode; drawDraft(); return; } redo(wish()); };
   $("fixText").oninput = () => { $("dfFix").hidden = !wish(); };
