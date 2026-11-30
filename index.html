@@ -2565,7 +2565,10 @@ function openStockItem(id) {
     <div class="grid2"><button class="btn" id="sSave">保存</button><button class="btn danger" id="sDel">なくなった（消す）</button></div>
     <button class="btn ghost wide" id="sClose">閉じる</button>`);
   $("sClose").onclick = closeSheet;
-  $("sSave").onclick = async () => { const item = { ...s, qty: qtyVal(document.querySelector("#sheetBody .qf")) || "あり", exp: $("sExp").value, cat: $("sCat").value }; busy(true, "保存しています…"); try { await run("saveStock", [item]); await load(); closeSheet(); } catch (e) { alert(e.message); } busy(false); };
+  // 2026-11-30: 量を空にして保存したら「なくなった」（在庫を順に確かめる画面と同じ）。前は「あり」に戻って保存されていた
+  $("sSave").onclick = async () => { const q = qtyVal(document.querySelector("#sheetBody .qf"));
+    if (!q) { if (!confirm(`${s.name} の量が空です。なくなったとして在庫から消しますか？`)) return; busy(true, "消しています…"); try { await run("deleteStock", [s.id]); await load(); closeSheet(); } catch (e) { alert(e.message); } busy(false); return; }
+    const item = { ...s, qty: q, exp: $("sExp").value, cat: $("sCat").value }; busy(true, "保存しています…"); try { await run("saveStock", [item]); await load(); closeSheet(); } catch (e) { alert(e.message); } busy(false); };
   $("sDel").onclick = async () => { if (!confirm(`${s.name} を在庫から消しますか？`)) return; busy(true, "消しています…"); try { await run("deleteStock", [s.id]); await load(); closeSheet(); } catch (e) { alert(e.message); } busy(false); };
 }
 
