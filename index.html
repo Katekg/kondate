@@ -4203,9 +4203,10 @@ function tagsOf(r) {
   const ings = ingsOf(r), names = ings.map(i => normName(i.name)).join(" "), steps = stepsOf(r).join(" "), title = String(r.title || "");
   // 系統: 料理名と特徴のある材料で決める（シートの「ジャンル」は本のレシピの多くで「和」になっているので、決まらないときだけ使う）
   const tn = title + " " + names;
-  let cu = /韓国|キムチ|コチュジャン|チヂミ|ナムル|ビビンバ|チゲ|プルコギ|チャプチェ|トッポギ/.test(tn) ? "韓" : /ナンプラー|エスニック|タイ風|ベトナム|フォー|ガパオ|スイートチリ|パクチー|香菜|生春巻/.test(tn) ? "エスニック"
+  // 2026-11-30: 料理名に「和風」とある物は和（和風ハンバーグが洋になり、ナムルと組んでいた）
+  let cu = /和風/.test(title) ? "和" : /韓国|キムチ|コチュジャン|チヂミ|ナムル|ビビンバ|チゲ|プルコギ|チャプチェ|トッポギ/.test(tn) ? "韓" : /ナンプラー|エスニック|タイ風|ベトナム|フォー|ガパオ|スイートチリ|パクチー|香菜|生春巻/.test(tn) ? "エスニック"
     : /中華|中国|麻婆|マーボー|回鍋肉|ホイコーロー|チンジャオ|酢豚|春巻|ギョーザ|餃子|焼売|シューマイ|チャーハン|炒飯|エビチリ|チリソース|オイスター|豆板醤|甜麺醤|紹興酒|ザーサイ|八角|中華だし|鶏ガラ|鶏がら|ごま油|担々|坦々|棒棒鶏|バンバンジー|酸辣/.test(tn) ? "中"
-    : /パスタ|スパゲ|マカロニ|グラタン|シチュー|ポトフ|ムニエル|マリネ|ピクルス|ソテー|オムレツ|キッシュ|ピザ|ハンバーグ|コロッケ|フリット|カツレツ|ステーキ|リゾット|ピラフ|ドリア|チャウダー|ポタージュ|コンソメ|ブイヨン|オリーブ|ケチャップ|生クリーム|ホワイトソース|トマト缶|カットトマト|ワイン|バジル|パセリ|タイム|ローリエ|ナツメグ|ベーコン|ウインナ|ソーセージ/.test(tn) ? "洋"
+    : /パスタ|スパゲ|マカロニ|グラタン|シチュー|クリーム煮|ポトフ|ムニエル|マリネ|ピクルス|ソテー|オムレツ|キッシュ|ピザ|ハンバーグ|コロッケ|フリット|カツレツ|ステーキ|リゾット|ピラフ|ドリア|チャウダー|ポタージュ|コンソメ|ブイヨン|オリーブ|ケチャップ|生クリーム|ホワイトソース|トマト缶|カットトマト|ワイン|バジル|パセリ|タイム|ローリエ|ナツメグ|ベーコン|ウインナ|ソーセージ/.test(tn) ? "洋"
     : /^(和|洋|中|韓|エスニック)$/.test(String(r.cuisine || "").trim()) ? String(r.cuisine).trim() : "和";
   // 味: 主な味付けを2つまで（材料の順＝本で多く使う順を優先）
   const fl = []; TAG_FLAVOR.forEach(([t, re]) => { if (fl.length < 2 && re.test(names) && !(/^(塩|だし|バター)$/.test(t) && fl.length)) fl.push(t); });
@@ -4284,7 +4285,7 @@ function rulePlan(tg, keepPlans, opt) {
     info.set(r.id, { r, id: r.id, kind: kindOf(r), t: tagsOf(r), main: mainIngOf(r), pc, sids, buy: [...new Set(buy)], prot: PROT.test(nm) || PROT.test(r.title), easy: isEasyRecipe(r), morning: isMorningEasy(r), keep: +r.keepDays || 0,
       // 長く漬ける物（重石・常温で漬ける・日持ち1週間以上の漬物）や一晩おく物は、作ったその食事では食べない
       rest: restDish(r) || /重石|重し/.test(stepsOf(r).join("")) || (/漬|ピクルス/.test(r.title) && (+r.keepDays || 0) >= 5),
-      sauce: /ソース$|たれ$|ドレッシング$|ペースト$|ディップ$|ジャム$|^.{0,6}(ソース|たれ)（/.test(r.title) || /調味料になる|調味料として使|薬味として/.test(r.memo || "") || (+r.kcal < 15 && +r.keepDays >= 60), bread: /パン|トースト|サンド|ピザ|ベーグル|マフィン/.test(r.title), dear: /牛(?!乳)|エビ|えび|ホタテ|ほたて|カニ|かに|うなぎ|いくら|まぐろ|マグロ|鯛|タイ|ブリ|ぶり/.test(r.title + nm),
+      sauce: /ソース$|たれ$|ドレッシング$|ペースト$|ディップ$|ジャム$|プレザーブ$|コンフィチュール$|シロップ$|^.{0,6}(ソース|たれ)（/.test(r.title) || /ジャム（|ジャム\(/.test(r.title) || /調味料になる|調味料として使|薬味として/.test(r.memo || "") || (+r.kcal < 15 && +r.keepDays >= 60), bread: /パン|トースト|サンド|ピザ|ベーグル|マフィン/.test(r.title), dear: /牛(?!乳)|エビ|えび|ホタテ|ほたて|カニ|かに|うなぎ|いくら|まぐろ|マグロ|鯛|タイ|ブリ|ぶり/.test(r.title + nm),
       yen: recipeYen(r), buyYen: ingsOf(r).filter(i => { const m = matchStock(i.name); return !(m && stkById.has(m.id)); }).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / (+r.servings || 2),
       kcal: +r.kcal || 0, p: +r.p || 0, book: !!bookOf(r) });
   });
@@ -4309,6 +4310,7 @@ function rulePlan(tg, keepPlans, opt) {
   const hsh = t => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) / 4294967296; };
   // sh: この料理に回せる1人分の予算（円）。0なら値段を見ない
   const keepByDay = new Map(); keepPlans.filter(p => p.date >= shiftDay(t0, -2) && !isLo(p) && !isOut(p) && p.recipeId).forEach(p => keepByDay.set(p.date, (keepByDay.get(p.date) || []).concat(p.recipeId)));
+  const STC = opt._stc || new Map(), starchOf = r => { if (!STC.has(r.id)) STC.set(r.id, /じゃがいも|じゃが芋|ポテト|かぼちゃ|さつまいも|里芋|さといも|長いも|マカロニ|パスタ|スパゲ|春雨|はるさめ/.test(r.title + " " + ingsOf(r).slice(0, 4).map(i => i.name).join(" "))); return STC.get(r.id); };
   const MI = opt._mi || new Map(), miOf = r => { if (!MI.has(r.id)) MI.set(r.id, { m: mainIngs(r), k: kindOf(r), e: isEasyRecipe(r) }); return MI.get(r.id); };
   const likeF = (a, b) => { if (!a || !b || !bookOf(b)) return false; const A = miOf(a), B = miOf(b); return A.k === B.k && A.e === B.e && A.m.some(z => B.m.includes(z)); };
   const base = (x, d, key, sh) => {
@@ -4339,12 +4341,18 @@ function rulePlan(tg, keepPlans, opt) {
   };
   // 副菜・汁物が主菜に合うか（タグ）
   const pair = (s, m) => { const a = m.t, b = s.t; let v = 0;
-    v += a.cu === b.cu ? 2 : (b.cu === "和" && a.cu !== "韓") ? 0.5 : -2;
+    // 2026-11-30: 系統の合わせ方。同じ系統が一番。和の副菜は洋・中の主菜にも合わせやすい。洋と韓・中、エスニックと和（みそ汁など）は合わせない
+    const CL = { "洋|韓": -6, "洋|中": -4, "中|洋": -4, "韓|洋": -6, "エスニック|和": -5, "エスニック|洋": -3, "エスニック|中": -2, "韓|和": 0, "中|和": 0.5, "洋|和": 0.5, "和|韓": -1, "和|中": -1, "和|洋": -1.5, "和|エスニック": -4 };
+    v += a.cu === b.cu ? 2 : (CL[a.cu + "|" + b.cu] ?? -2);
     v += a.fl.some(f => b.fl.includes(f)) ? -2.5 : 1;
     v += a.how === b.how ? -2 : 0.5;
     if (a.heavy === "こってり") v += b.heavy === "さっぱり" ? 2 : b.heavy === "こってり" ? -3 : 0;
     if (a.temp !== b.temp) v += 0.5;
     if (s.main && s.main === m.main) v -= 5;
+    // 主な材料（卵・豆腐・肉など）が主菜と同じ副菜・汁物は避ける（ポテトマッシュキッシュにかきたま汁 など）
+    if ((m2 => miOf(s.r).m.some(z => m2.includes(z)))(miOf(m.r).m)) v -= 4;
+    // いも・かぼちゃ・パスタなど、おなかにたまる物どうしは重ねない（ポテトマッシュキッシュにタラモサラダ など）
+    if (starchOf(s.r) && starchOf(m.r)) v -= 6;
     if (b.heavy === "こってり") v -= 1.5;   // 副菜・汁物は重すぎない物を
     if (s.bread || s.sauce) v -= 20;          // ご飯の献立に、パンの料理・ソースだけの物は付けない
     if (s.pc && s.pc === m.pc && !/^(卵|大豆)$/.test(s.pc)) v -= 6;   // 主菜と同じ肉・魚（2026-11-30: 2 → 6。さばの主菜に、鮭の副菜が付いていた）
@@ -4362,7 +4370,9 @@ function rulePlan(tg, keepPlans, opt) {
   const perPP = (d, m) => perDayOf(d) * (MEAL_W[m] || .2) / 2;
   // 夜（と、作る昼）: 白ごはん＋主菜＋副菜か汁物。次の昼が作り置きなら、日持ちする料理を選ぶ
   const dinner = (d, m, lo, easy) => {
-    const key = d + m, okM = x => !x.rest && !x.sauce && !x.bread && x.prot && !(x.main && vegBase(x.main)) && (x.kind === "主菜" || (easy && x.kind === "主食" && x.book && x.prot && !/^白ごはん/.test(x.r.title))) && (!easy || x.easy);
+    // 2026-11-30: 名前がサラダ・マリネで、肉・魚・卵・豆腐などの名前が無い物（マカロニサラダ など）は主菜にしない
+    const sideLike = x => /サラダ|マリネ/.test(x.r.title) && !/肉|鶏|豚|牛|チキン|鮭|サケ|ザケ|さば|サバ|あじ|いか|イカ|えび|エビ|たこ|タコ|ツナ|卵|豆腐|サーモン|ほたて|かつお|まぐろ/.test(x.r.title);
+    const key = d + m, okM = x => !x.rest && !x.sauce && !x.bread && x.prot && !sideLike(x) && !(x.main && vegBase(x.main)) && (x.kind === "主菜" || (easy && x.kind === "主食" && x.book && x.prot && !/^白ごはん/.test(x.r.title) && !/サラダ|マリネ|あえ|和え/.test(x.r.title))) && (!easy || x.easy);   // 2026-11-30: マカロニサラダなどは主役にしない
     const keepB = x => !lo ? 0 : x.keep >= 2 ? 1.5 : x.keep === 1 ? -4 : (x.t.how === "揚げる" || x.t.how === "あえる" || x.t.how === "生") ? -2 : 0;
     const shM = perPP(d, m) * .6, shS = perPP(d, m) * .3;
     const mn = best(all.filter(okM), x => base(x, d, key, shM) + keepB(x) - (cuCount[x.t.cu] || 0) * 0.4); if (!mn) return null; commit(mn, d);
@@ -4392,7 +4402,7 @@ function rulePlan(tg, keepPlans, opt) {
     if (BANANA && kc() < 400 && !inOut(BANANA)) out.push(I(BANANA));
     out.filter(Boolean).forEach(x => push(d, m, x.r)); return out;
   };
-  const snack = (d, m) => { const sn = best(all.filter(x => x.kind === "おやつ" && !x.rest), x => base(x, d, d + m) + (x.keep >= 2 ? 2 : 0) + (x.easy ? 0.5 : 0)); if (!sn) return; commit(sn, d); push(d, m, sn.r); cooked.push({ d, m, dishes: [sn.r] }); };
+  const snack = (d, m) => { const sn = best(all.filter(x => x.kind === "おやつ" && !x.rest && !x.sauce), x => base(x, d, d + m) + (x.keep >= 2 ? 2 : 0) + (x.easy ? 0.5 : 0)); if (!sn) return; commit(sn, d); push(d, m, sn.r); cooked.push({ d, m, dishes: [sn.r] }); };
   // 作り置き: 前に作った料理（夜・昼のごはん、または おやつ）を食べる。見つからなければ作る
   const leftover = (d, m) => {
     // 2026-11-30: 1回作った料理は、作り置きで1回まで（夜を外食にした週に、同じ作り置きの昼が3日続いていた）。日持ちを過ぎた物も使わない
@@ -4454,7 +4464,7 @@ function rulePlan(tg, keepPlans, opt) {
   const buyCost = Math.round(meals.filter(x => x.meal !== "仕込み").reduce((t, x) => t + ((info.get(x.recipe_id) || {}).buyYen || 0) * (+x.people || 2), 0));
   const days = [...new Set(slots.map(x => x.d))], isOff = (d, m) => { const y = tg.find(z => z.d === d && z.m === m); return !y || y.st === "out" || y.st === "skip"; }, lim2 = budgetFor(days, isOff);
   // 予算（の tolBud()%）をこえたら、値段を重く見て組み直す（2回まで）
-  if (lim2 && cost > lim2 * tolBud() / 100 && cw < (opt.cheap ? 16 : 8)) return rulePlan(tg, keepPlans, { ...opt, cw: cw * 2, _info: info, _mi: MI });
+  if (lim2 && cost > lim2 * tolBud() / 100 && cw < (opt.cheap ? 16 : 8)) return rulePlan(tg, keepPlans, { ...opt, cw: cw * 2, _info: info, _mi: MI, _stc: STC });
   return { meals, cost, buy_cost: buyCost, prices: {}, note: `決まりで組みました（期限が近い在庫を先に使い、主菜に合う副菜・汁物をタグで選んでいます。材料費は値段の目安で約${cost.toLocaleString()}円${lim2 ? `／予算 約${lim2.toLocaleString()}円` : ""}）。${lim2 && cost > lim2 * tolBud() / 100 ? "予算をこえています。" : ""}${nShort.length ? `栄養が目標に届かない日があります: ${nShort.map(d => +d.slice(8) + "日").join("・")}。` : ""}` };
 }
 async function startWeek(wish, fixText, opts) {
