@@ -1097,6 +1097,8 @@ const userSubs = () => { const t = (S.settings || {})["代用"] || ""; if (US_.t
 const subsOf = k => { const u = userSubs()[k]; return u && u.use ? [{ use: u.use, amount: u.ru && u.su ? `${u.rn}${u.ru}＝${u.sn}${u.su}` : "同量", note: "自分で決めた代用", user: true }] : ING_SUB[k]; };
 // 自分で決めた代用の量: レシピの単位（ru）の量を、在庫の単位（su）に直す（その材料そのものが在庫にあるときは直さない）
 const userSubAmt = (name, amount) => { const u = userSubs()[normName(name)]; if (!u || !u.use || !u.ru || !u.su || !(+u.rn > 0) || !(+u.sn > 0)) return amount; if (matchStock(name, null, true)) return amount; const p = pqAll(amount).find(x => x.u === u.ru); return p ? `${exactNum(p.n * u.sn / u.rn)}${u.su}` : amount; };
+// 量を変えずにそのまま使う代用（「同量」）。在庫から引ける
+const sameSub = o => !!o && (!o.amount || o.amount === "同量");
 function subOf(name, stock) {
   stock = stock || S.stock; const l = subsOf(normName(name)); if (!l) return null;
   for (const o of l) { const s = matchStock(o.use.split("・")[0], stock, true); if (s && hasQty(s)) return { s, ...o }; }
@@ -1937,8 +1939,9 @@ function stockRows(cooks) {
   cooks.forEach(c => ingsOf(c.r).forEach(i => {
     const amt = scaleAmount(i.amount, c.k); if (smallAmt(amt)) return;
     // 代用する材料は量の書き方が違うので、自動では引かない（材料を出す画面で残りを直す）
-    // 2026-11-29: 自分で決めた代用（量の対応つき）は、代わりの在庫から引く
-    const us = !matchStock(i.name, null, true) && userSubs()[normName(i.name)], s = matchStock(i.name, null, true) || (us && us.ru && us.su ? (subOf(i.name) || {}).s : null); if (!s || s.qty === OUT) return;
+    // 2026-11-29: 自分で決めた代用（量の対応つき）は、代わりの在庫から引く。2026-11-30: 「同量」の代用（塩鮭→秋鮭切り身 など）も引く
+    const direct = matchStock(i.name, null, true), us = !direct && userSubs()[normName(i.name)], sb = !direct ? subOf(i.name) : null;
+    const s = direct || (us && us.ru && us.su ? (sb || {}).s : null) || (sb && sameSub(sb) ? sb.s : null); if (!s || s.qty === OUT) return;
     const used = userSubAmt(i.name, scaleExact(i.amount, c.k * partK(i.name))), x = rows.find(y => y.s.id === s.id);
     if (x) { x.used.push(used); x.show.push(amt); } else rows.push({ s, used: [used], show: [amt] });
   }));
@@ -3325,9 +3328,9 @@ function drawPrep() {
   // 同じ材料は、料理や分け方（下味・a など）が違っても1行にまとめる
   const ings = new Map(); cooks.forEach(c => ingsOf(c.r).forEach(i => { if (/^(水|湯|お湯|熱湯)$/.test(normName(i.name))) return;
     const b = ingBase(c.r, i.name), k = normName(b) || b, o = ings.get(k) || { name: i.name, show: b, st: ingState(i.name, i.amount, c.k), amts: [], per: [] }, a = withGram(i.name, scaleAmount(i.amount, c.k * kOf(i.name))) + lessTag(i.name); o.amts.push(a); o.per.push({ c, amt: a }); ings.set(k, o); }));
-  const list = [...ings.values()].map(i => { const s = i.st.st === "sub" ? i.st.s : matchStock(i.name, null, true), ri = s && (i.st.st !== "sub" || (i.st.sub && i.st.sub.user)) ? rows.findIndex(x => x.s.id === s.id) : -1; return { ...i, s, ri }; });
+  const list = [...ings.values()].map(i => { const s = i.st.st === "sub" ? i.st.s : matchStock(i.name, null, true), ri = s && (i.st.st !== "sub" || (i.st.sub && (i.st.sub.user || sameSub(i.st.sub)))) ? rows.findIndex(x => x.s.id === s.id) : -1; return { ...i, s, ri }; });
   // 調味料など、少しだけ使う物も在庫の量を直せるように（大さじ・小さじは ml の在庫なら引いておく）
-  list.forEach(i => { if (done || !i.s || i.ri >= 0 || i.s.qty === OUT || i.st.st === "sub") return; const j = rows.findIndex(x => x.s.id === i.s.id); if (j >= 0) { i.ri = j; return; } let after = i.s.qty; i.amts.forEach(a => { const ml = spoonQ(i.name, a), r = ml ? subQty(after, ml) : null; if (r) after = r === "gone" ? "" : r; }); rows.push({ s: i.s, used: [], show: i.amts, after }); i.ri = rows.length - 1; });
+  list.forEach(i => { if (done || !i.s || i.ri >= 0 || i.s.qty === OUT || (i.st.st === "sub" && !(i.st.sub && (i.st.sub.user || sameSub(i.st.sub))))) return; const j = rows.findIndex(x => x.s.id === i.s.id); if (j >= 0) { i.ri = j; return; } let after = i.s.qty; i.amts.forEach(a => { const ml = spoonQ(i.name, a), r = ml ? subQty(after, ml) : null; if (r) after = r === "gone" ? "" : r; }); rows.push({ s: i.s, used: [], show: i.amts, after }); i.ri = rows.length - 1; });
   CK.prepList = list;
   $("cProg").style.width = "0";
   // 使う量の合計: 野菜などは単位の数で足す（1/8株＋1/8株 → 1/4株）。ほかは同じ単位どうしを足す
