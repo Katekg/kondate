@@ -1081,13 +1081,13 @@ document.addEventListener("click", e => {
   inp.value = pre + "/" + (st === 0 && en === v.length ? "" : v.slice(en)); inp.dataset.skipSel = "1"; inp.focus();
   const c = pre.length + 1; try { inp.setSelectionRange(c, c); } catch (er) {}
 });
-// 数字の欄をタップしたら、中身を選んだ状態にする（すぐ打ち替えられるように）
+// 数字の欄と単位の欄（「あり」など）をタップしたら、中身を選んだ状態にする（すぐ打ち替えられるように。2026-11-30 単位の欄も）
 document.addEventListener("focusin", e => {
-  const t = e.target; if (!t.matches || !t.matches(".qf .qn, .qf .qg")) return;
+  const t = e.target; if (!t.matches || !t.matches(".qf .qn, .qf .qg, .qf .qu")) return;
   if (t.dataset.skipSel) { delete t.dataset.skipSel; return; }
   setTimeout(() => { try { t.setSelectionRange(0, t.value.length); } catch (er) { t.select(); } }, 0);
 });
-document.addEventListener("mouseup", e => { if (e.target.matches && e.target.matches(".qf .qn, .qf .qg") && e.target.selectionStart !== e.target.selectionEnd) e.preventDefault(); });
+document.addEventListener("mouseup", e => { if (e.target.matches && e.target.matches(".qf .qn, .qf .qg, .qf .qu") && e.target.selectionStart !== e.target.selectionEnd) e.preventDefault(); });
 document.addEventListener("input", e => {
   const box = e.target.closest && e.target.closest(".qf"); if (!box) return;
   if (e.target.classList.contains("qu")) box.classList.toggle("nog", QF_W.test(e.target.value.trim()));
