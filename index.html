@@ -4395,8 +4395,9 @@ function rulePlan(tg, keepPlans, opt) {
   const snack = (d, m) => { const sn = best(all.filter(x => x.kind === "おやつ" && !x.rest), x => base(x, d, d + m) + (x.keep >= 2 ? 2 : 0) + (x.easy ? 0.5 : 0)); if (!sn) return; commit(sn, d); push(d, m, sn.r); cooked.push({ d, m, dishes: [sn.r] }); };
   // 作り置き: 前に作った料理（夜・昼のごはん、または おやつ）を食べる。見つからなければ作る
   const leftover = (d, m) => {
-    const src = [...cooked].reverse().find(c => (m === "おやつ") === (c.m === "おやつ") && c.d < d);
-    if (src) { src.dishes.forEach(r => { push(d, m, r, true); regDay(d, info.get(r.id)); }); return true; }
+    // 2026-11-30: 1回作った料理は、作り置きで1回まで（夜を外食にした週に、同じ作り置きの昼が3日続いていた）。日持ちを過ぎた物も使わない
+    const src = [...cooked].reverse().find(c => (m === "おやつ") === (c.m === "おやつ") && c.d < d && !c.used && c.dishes.every(r => { const k = (info.get(r.id) || {}).keep; return !k || shiftDay(c.d, Math.max(1, k)) >= d; }));
+    if (src) { src.used = true; src.dishes.forEach(r => { push(d, m, r, true); regDay(d, info.get(r.id)); }); return true; }
     const prevD = shiftDay(d, -1), kp = uniqPlans(keepPlans.filter(p => p.date === prevD && (m === "おやつ" ? p.meal === "おやつ" : p.meal === "夜") && !isLo(p) && !isOut(p) && recipeOf(p.recipeId)));
     // 2026-11-30: 納豆・牛乳・冷ややっこなど、そのまま食べる物は作り置きにしない（「納豆*」が付いていた）
     const kp2 = kp.filter(p => !/^single0/.test(p.recipeId) && ![MILK, NATTO, TOFU, BANANA].some(r => r && r.id === p.recipeId));
