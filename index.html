@@ -3155,6 +3155,8 @@ function bookPlan(cooks) {
     const hs = hitNames(c, t, i), used = ingsOf(c.r).filter(g => hs.has(g.name) || ingHit(ingBase(c.r, g.name), t)); return used.length > 0 && used.every(g => ingState(g.name, g.amount, c.k).st === "skip"); };
   const noteOf = (c, i, part) => { const t = splitTool(part || stepsOf(c.r)[i]).text, out = [];
     const hs = hitNames(c, t, i); ingsOf(c.r).forEach(g => { const b = ingBase(c.r, g.name); if (!hs.has(g.name)) return; const x = ingState(g.name, g.amount, c.k); if (x.st === "skip") out.push(`${b}は無いので省く`); else if (x.st === "sub") out.push(`${b}の代わりに${x.sub.use.split("・")[0]}${x.sub.amount ? `（${x.sub.amount}）` : ""}`); });
+    // 2026-11-30: ガスコンロのグリルは使わない（器具の決まり）。本の手順が「魚焼きグリル」のときは、代わりの焼き方を添える
+    if (/グリル/.test(t) && !/オーブン|レンジ|トースター/.test(t)) out.push("ガスコンロのグリルは使わない。フライパンにクッキングシートを敷いて中火で焼く（盛り付ける面から焼き、焼き色が付いたら返してふたをする）。オーブンレンジのグリル（角皿・上段）でもよい");
     return [...new Set(out)].join("。"); };
   const pushAt = (c, i, part, extra) => { const txt = part || stepsOf(c.r)[i], hs = hitNames(c, splitTool(txt).text, i), mixHere = mixes.filter(m => m.rid === c.r.id && ((m.words || [m.word]).some(w => mentions(txt, w)) || (m.names || []).some(n => hs.has(n)))).map(m => m.id);
     order.push({ recipe_id: c.r.id, step: i + 1, part: part || "", note: [noteOf(c, i, part), extra].filter(Boolean).join("。"), scene: null, mix: mixHere }); };
