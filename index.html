@@ -801,9 +801,15 @@ const inGAS = typeof google !== "undefined" && google.script && google.script.ru
 function keyGate(msg) {
   if (document.getElementById("keyGate")) return;
   const d = document.createElement("div"); d.id = "keyGate";
-  d.innerHTML = `<form style="position:fixed;inset:0;z-index:9999;background:#f6f4fa;display:grid;place-content:center;gap:12px;padding:24px;font:15px -apple-system,sans-serif;text-align:center;color:#2b2a33"><b style="font-size:1.2rem">献立買物帳</b><span>${msg || "鍵（合言葉）を入れてください。最初の1回だけです。"}</span><input name="k" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:16px;padding:10px 12px;border:1.5px solid #c9c2dc;border-radius:12px;text-align:center" placeholder="xxxx-xxxx-xxxx-xxxx"><button style="font-size:16px;padding:10px;border:0;border-radius:12px;background:#2f7a5f;color:#fff">開く</button></form>`;
+  // 2026-11-30: 鍵の欄はパスワードの欄にする（iPhoneのパスワードアプリで保存・入力できるように）。名前の欄は「献立買物帳」（どのアプリの鍵か分かるように）
+  d.innerHTML = `<form method="post" action="#" autocomplete="on" style="position:fixed;inset:0;z-index:9999;background:#f6f4fa;display:grid;place-content:center;gap:12px;padding:24px;font:15px -apple-system,sans-serif;text-align:center;color:#2b2a33"><b style="font-size:1.2rem">献立買物帳</b><span>${msg || "鍵（合言葉）を入れてください。最初の1回だけです。"}</span>
+    <label style="display:grid;gap:4px;text-align:left;font-size:13px;color:#6a6577">名前<input name="u" autocomplete="username" value="献立買物帳" readonly style="font-size:16px;padding:10px 12px;border:1.5px solid #e3dfec;border-radius:12px;background:#efedf4;color:#6a6577"></label>
+    <label style="display:grid;gap:4px;text-align:left;font-size:13px;color:#6a6577">鍵<span style="display:flex;gap:6px"><input name="k" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="go" style="flex:1;min-width:0;font-size:16px;padding:10px 12px;border:1.5px solid #c9c2dc;border-radius:12px" placeholder="パスワードアプリから入れられます"><button type="button" class="kshow" style="font-size:14px;padding:0 12px;border:1.5px solid #c9c2dc;border-radius:12px;background:#fff;color:#2b2a33">表示</button></span></label>
+    <button type="submit" style="font-size:16px;padding:10px;border:0;border-radius:12px;background:#2f7a5f;color:#fff">開く</button></form>`;
   document.body.appendChild(d);
-  d.querySelector("form").addEventListener("submit", e => { e.preventDefault(); const v = d.querySelector("input").value.trim(); if (!v) return; try { localStorage.setItem("kdKey", v); } catch (x) {} location.reload(); });
+  const kin = d.querySelector('input[name="k"]');
+  d.querySelector(".kshow").onclick = () => { const on = kin.type === "password"; kin.type = on ? "text" : "password"; d.querySelector(".kshow").textContent = on ? "隠す" : "表示"; };
+  d.querySelector("form").addEventListener("submit", e => { e.preventDefault(); const v = kin.value.trim(); if (!v) return; try { localStorage.setItem("kdKey", v); } catch (x) {} d.querySelector("form").style.visibility = "hidden"; setTimeout(() => location.reload(), 400); });   // 少し待ってから読み直す（その間にパスワードを保存するかを聞かれる）
 }
 const keyErr = e => { const m = String((e && e.message) || e); if (/^(Error:\s*)?KEY/.test(m)) { try { localStorage.removeItem("kdKey"); } catch (x) {} keyGate("鍵がちがいます。もう一度入れてください。"); } return e; };
 const runSrv = (fn, ...a) => (inGAS
