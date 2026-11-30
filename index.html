@@ -683,6 +683,8 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .dish .pm { display: inline-block; width: 1.7rem; text-align: center; font-style: normal; }
 .dish:has(.pm) { display: flex; align-items: baseline; }
 .dish:has(.pm) .tag { flex: none; margin-left: 4px; }
+#toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: rgba(40, 40, 48, .92); color: #fff; padding: 8px 14px; border-radius: 14px; font-size: .82rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 9999; max-width: 90vw; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
 <body>
@@ -938,6 +940,8 @@ const MEAL_LABEL = { 朝: "朝ごはん", 昼: "昼ごはん", おやつ: "お�
 // 仕込み（浅漬け・塩麹など）: 食べる枠とは別。その場では食べず、後の枠で作り置きとして食べる（または在庫に入れて調味料に使う）
 const SIKOMI = "仕込み", MEALS_ALL = [...MEALS, SIKOMI], isSik = p => p.meal === SIKOMI;
 // レシピのメモ「在庫に入れる：塩麹：約500g：90：7」（名前：量：日持ち日数：使えるまでの日数）
+// 2026-11-30: 作って在庫に入れた物（仕込みの漬物など）が、今在庫にあれば { name, amount, s: 在庫 }
+const madeOut = r => { const o = stockOutOf(r); if (!o) return null; const s = (S.stock || []).find(x => normName(x.name) === normName(o.name) && hasQty(x)); return s ? { ...o, s } : null; };
 const stockOutOf = r => { const m = String(r && r.memo || "").match(/在庫に入れる[：:]([^：:\n]+)[：:]([^：:\n]+)[：:](\d+)(?:[：:](\d+))?/); return m ? { name: m[1].trim(), amount: m[2].trim(), days: +m[3], ready: +(m[4] || 0) } : null; };
 const OUT = "なし";
 
@@ -1160,6 +1164,7 @@ const isLo = p => String(p.leftover).toUpperCase() === "TRUE";
 const goKey = p => p.date + MEALS_ALL.indexOf(p.meal);
 function orphanLo(p, depth) {
   if (!isLo(p) || !p.recipeId || isOut(p) || (depth || 0) > 6) return false;
+  if (madeOut(recipeOf(p.recipeId))) return false;   // 2026-11-30: もう作って在庫にある物（仕込みの漬物など）は、作らずに在庫から食べる
   const r = recipeOf(p.recipeId), from = shiftDay(p.date, -Math.max(2, +(r && r.keepDays) || 7));
   return !S.plans.some(q => q.id !== p.id && q.recipeId === p.recipeId && q.date >= from && goKey(q) < goKey(p) && (q.status === "作った" || notYet(q)) && (!isLo(q) || orphanLo(q, (depth || 0) + 1)));
 }
@@ -1177,7 +1182,7 @@ function planGroups(plans, keep) {
   }
   const list = [...g.values()].sort((a, b) => a.date.localeCompare(b.date) || MEALS_ALL.indexOf(a.meal) - MEALS_ALL.indexOf(b.meal));
   const out = [], cooking = new Set();
-  for (const x of list) { const id = x.recipe && x.recipe.id; if (!x.lo) { if (id) cooking.add(id); out.push(x); } else if (id && cooking.has(id)) out.push(x); }
+  for (const x of list) { const id = x.recipe && x.recipe.id; if (!x.lo) { if (id) cooking.add(id); out.push(x); } else if (id && cooking.has(id)) out.push(x); else if (id && madeOut(x.recipe)) { x.made = true; out.push(x); } }   // made: もう作って在庫にある物を食べる（在庫のその物を使う）
   // 仕込みで、後で食べる作り置きが無い物（塩麹など）は、仕込みの人数分を作る
   out.forEach(x => { if (x.meal === SIKOMI && !out.some(y => y.lo && y.recipe && x.recipe && y.recipe.id === x.recipe.id && y.date >= x.date)) x.n = x.n0; });
   return out;
@@ -1207,6 +1212,8 @@ function dashiIng(i) {
 }
 function groupItems(x) {
   if (!x.recipe) return [];
+  // 作って在庫にある物（仕込みの漬物など）を食べる枠: 材料ではなく、その在庫を、食べる人数の分だけ使う
+  if (x.made) { const o = stockOutOf(x.recipe), q = o && pqAll(o.amount)[0]; return o ? [{ name: o.name, amount: q ? `${exactNum(Math.round(q.n * x.n / (+x.recipe.servings || 2)))}${q.u}` : o.amount }] : []; }
   const k = x.n / (+x.recipe.servings || 2);
   // 同じ材料が2行ある時（例: 長ねぎ 1本 と 長ねぎ（青い部分））は、量を足して1つにする
   const m = new Map();
@@ -1367,23 +1374,32 @@ async function shrink(file, maxL, maxS, q) {
   c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", q);
 }
+// 2026-11-30: 写真は裏で保存する（保存中も画面を使える）。縮小版を先に出し、保存が終わったら差し替える
 function pickPhoto(d, m) {
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+  const refresh = () => { if ($("sheet").hidden) draw(); else if ($("sheetBody").dataset.slot === d + "|" + m) openSlot(d, m); };
   inp.onchange = async () => {
     const f = inp.files && inp.files[0]; if (!f) return;
-    busy(true, "写真を保存しています…");
+    toast("写真を保存しています（そのまま使えます）");
+    // 縮小版はシートの1セル（5万字まで）に入れるので、4万字以内になるまで小さくする
+    let thumb = "";
+    try { for (const [L, S2, q] of [[400, 300, .6], [400, 300, .45], [320, 240, .45], [240, 180, .4], [160, 120, .35]]) { thumb = await shrink(f, L, S2, q); if (thumb.length <= 40000) break; } }
+    catch (e) { alert("写真を読み込めませんでした: " + e.message); return; }
+    const tmp = { date: d, meal: m, thumb, _pending: true };
+    S.photos = (S.photos || []).filter(p => !(p.date === d && p.meal === m)).concat([tmp]); refresh();
     try {
       const full = await shrink(f, 1440, 1080, .82);
-      // 縮小版はシートの1セル（5万字まで）に入れるので、4万字以内になるまで小さくする
-      let thumb = "";
-      for (const [L, S2, q] of [[400, 300, .6], [400, 300, .45], [320, 240, .45], [240, 180, .4], [160, 120, .35]]) { thumb = await shrink(f, L, S2, q); if (thumb.length <= 40000) break; }
       const row = await run("savePhoto", d, m, full.split(",")[1], thumb);
-      S.photos = (S.photos || []).filter(p => !(p.date === d && p.meal === m)).concat([row]);
-      draw(); openSlot(d, m);
-    } catch (e) { alert("写真を保存できませんでした: " + e.message); }
-    busy(false);
+      S.photos = (S.photos || []).filter(p => p !== tmp && !(p.date === d && p.meal === m)).concat([row]); toast("写真を保存しました");
+    } catch (e) { S.photos = (S.photos || []).filter(p => p !== tmp); alert("写真を保存できませんでした: " + e.message); }
+    refresh();
   };
   inp.click();
+}
+// 画面の下に短く出すお知らせ（操作は止めない）
+function toast(msg) {
+  let t = $("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("on"), 2600);
 }
 // 大きく見る: まず縮小版、本体が届いたら差し替える。画面をタップで閉じる
 // レシピ元の画像（本のページ・サイトやインスタのスクショなど）。設定「レシピ元の画像」（と「レシピ元の画像2」…）: レシピid → "ドライブのファイルid" または
@@ -1513,7 +1529,7 @@ window.addEventListener("unhandledrejection", e => {
 // ただし閉じたあとにプログラムが自分で位置を変えたとき（「一番上へ」など）は、そちらを優先する
 const _scrollTo = window.scrollTo.bind(window); let _lastScroll = 0;
 window.scrollTo = (...a) => { _lastScroll = Date.now(); return _scrollTo(...a); };
-function openSheet(html) { if ($("sheet").hidden) S.sheetY = { y: window.scrollY, tab: S.tab, draft: !!S.draft }; $("sheetBody").innerHTML = html; $("sheet").hidden = false; document.documentElement.classList.add("sheetOpen"); fitSheet(); }
+function openSheet(html) { $("sheetBody").dataset.slot = ""; if ($("sheet").hidden) S.sheetY = { y: window.scrollY, tab: S.tab, draft: !!S.draft }; $("sheetBody").innerHTML = html; $("sheet").hidden = false; document.documentElement.classList.add("sheetOpen"); fitSheet(); }
 function closeSheet() {
   $("sheet").hidden = true; document.documentElement.classList.remove("sheetOpen");
   const o = S.sheetY, t0 = Date.now(); if (!o) return; S.sheetY = null;
@@ -1845,7 +1861,7 @@ function openSlot(d, m) {
   const kc = nOf("kcal"), pr = nOf("p");
   openSheet(`<h2>${fmtDay(d)} ${MEAL_LABEL[m]}${(st => st ? ` <small class="mst st-${st}" style="vertical-align:middle">${SLT[st]}</small>` : "")(slotTypeOf(d, m, list))}</h2>
     <div class="slotacts">${ckC.some(c => stepsOf(c.r).length) ? `<button class="btn alt" id="slCook">${allDone ? "📖 調理を振り返る" : done ? "🥒 仕込みを始める" : "🍳 調理開始"}</button>` : ckC.some(c => ingsOf(c.r).length) && !allDone ? `<button class="btn alt" id="slCook">📦 在庫から引く</button>` : ""}<button class="btn ghost" id="slPhAdd">📷 ${ph ? "写真変更" : "写真追加"}</button>${bkIds.length ? `<button class="btn ghost" id="slBook">🖼 元の画像</button>` : ""}</div>
-    ${ph ? `<div class="phbox"><img src="${esc(ph.thumb)}" alt="料理の写真" id="slPh"></div><button class="chip" id="slPhDel" style="justify-self:end">写真を消す</button>` : ""}
+    ${ph ? `<div class="phbox"><img src="${esc(ph.thumb)}" alt="料理の写真" id="slPh"></div>${ph._pending ? `<small class="note" style="justify-self:end">保存中…</small>` : `<button class="chip" id="slPhDel" style="justify-self:end">写真を消す</button>`}` : ""}
     ${uniq.length ? `<div class="card"><div class="secthead"><span class="dishes">${uniq.map(p => `<span>${whoMark(p)}${esc(p.title)}${isLo(p) ? (orphanLo(p) && p.status !== "作った" ? `<span class="tag lo" style="background:#fde2e2;color:#a33">作っていない作り置き→今作る</span>` : `<span class="tag lo">作り置き</span>`) : ""}${(!isLo(p) || orphanLo(p)) && !isOut(p) && p.status !== "作った" && restDish(recipeOf(p.recipeId)) ? `<span class="tag lo" style="background:#e3e7fb;color:#33448a">🌙 一晩おく・今回は食べない</span>` : ""}${notBookPlans().some(q => q.id === p.id) ? `<span class="tag lo" style="background:#fde2e2;color:#a33">本にない</span>` : ""}</span>`).join("")}</span>${list.some(p => p.status !== "作った") ? `<button class="chip" id="slDel">外す</button>` : ""}</div><p class="note">${m === SIKOMI ? `仕込みです。ここでは食べず、${uniq.map(p => (o => o ? `「${esc(o.name)}」として在庫に入ります（${o.ready ? `${+shiftDay(d, o.ready).slice(5, 7)}/${+shiftDay(d, o.ready).slice(8)}から使える・` : ""}${o.days}日もつ）` : "後の食事の作り置き（副菜）として食べます")(stockOutOf(recipeOf(p.recipeId)))).join("。")}` : ""}${m === SIKOMI ? "" : `${uniq.some(isOut) ? "外食予定（食後に内容を入力）・" : ""}${(so => [1, 2].map(i => so && so !== i ? `${esc(SET("人" + i))} 外食` : `${esc(SET("人" + i))} 約${Math.round(nOf("kcal", i) * sh(i))}kcal・P${Math.round(nOf("p", i) * sh(i))}`).join("／"))(soloOf(d, m))}`}</p>${uniq.some(p => !isOut(p)) && m !== SIKOMI ? `<p class="note" style="margin:6px 0 2px">食べる人</p><div class="seg eatrow">${[[0, "👬"], [1, `${esc(SET("人1"))}だけ`], [2, `${esc(SET("人2"))}だけ`]].map(([v, l]) => `<button class="chip" data-eat="${v}" aria-pressed="${soloOf(d, m) === v}">${l}</button>`).join("")}</div>` : ""}${!soloOf(d, m) && m !== SIKOMI && uniq.some(p => !isOut(p) && p.status !== "作った") ? `<p class="note" style="margin:8px 0 2px">料理ごとに1人だけにする（納豆が1つしか無いときなど）</p>${uniq.filter(p => !isOut(p) && p.status !== "作った").map((p, j) => `<div class="whorow"><span>${esc(p.title)}</span><div class="seg eatrow">${[[0, "👬"], [1, esc(SET("人1"))], [2, esc(SET("人2"))]].map(([v, l]) => `<button class="chip" data-who="${v}" data-wt="${esc(p.title)}" aria-pressed="${dishWho(p) === v}">${l}</button>`).join("")}</div></div>`).join("")}` : ""}${soloOf(d, m) ? `<p class="note">👤 この食事は${esc(soloTag(d, m))}（${soloPeople(soloOf(d, m))}人分の量で作る。もう1人は外食として栄養を数える）</p>` : moriHtml(cooks)}${(l => l.length ? `<p class="note" style="color:var(--alert)">⚠ 同じ日か前後の日に、似た料理があります: ${l.map(([x, y]) => `${x.date === d ? "" : fmtDay(x.date)}${MEAL_LABEL[x.meal]}「${esc(x.title)}」と${y.date === d ? "" : fmtDay(y.date)}${MEAL_LABEL[y.meal]}「${esc(y.title)}」`).join("、")}。どちらかを別の料理に変えるのがおすすめです</p>` : "")(likeOnDay(d).filter(([x, y]) => (x.date === d && x.meal === m) || (y.date === d && y.meal === m)))}${riceNote(d, m)}${stockState(d, m)}</div>` : `<p class="note">まだ空きです。</p>`}
     ${sikI.uniq.length ? `<div class="card sikcard"><div class="secthead"><h3>🥒 夜ごはんと一緒に仕込む</h3>${sikI.list.some(p => p.status !== "作った") ? `<button class="chip" id="slSikDel">外す</button>` : ""}</div>${sikI.cooks.map(c => `<p><b>${esc(c.p.title)}</b>${c.p.status === "作った" ? `<span class="tag">仕込み済み</span>` : ""}</p><p class="note">今夜は食べません。${(o => o ? `「${esc(o.name)}」として在庫に入ります（${o.ready ? `${+shiftDay(d, o.ready).slice(5, 7)}/${+shiftDay(d, o.ready).slice(8)}から使える・` : ""}${o.days}日もつ）` : (lo => lo.length ? `${lo.map(x => `${x.date === shiftDay(d, 1) ? "明日" : fmtDay(x.date)}の${MEAL_LABEL[x.meal]}`).join("・")}の副菜（作り置き）になります` : "後の食事の副菜（作り置き）になります")(c.chain.filter(x => x.lo)))(stockOutOf(c.r))}。「調理開始」で夜ごはんと一緒に作れます。</p>${ingsOf(c.r).length ? `<ul class="list">${ingsOf(c.r).map(i => `<li><span class="nm">${esc(i.name)}</span><b>${esc(withGram(i.name, scaleAmount(i.amount, c.k)))}</b></li>`).join("")}</ul>` : ""}${stepsOf(c.r).length ? `<ol class="steps">${stepsOf(c.r).map(t => `<li>${esc(scaleSteps(t, c.k))}</li>`).join("")}</ol>` : ""}`).join("")}${sikI.uniq.filter(p => !recipeOf(p.recipeId)).map(p => `<p><b>${esc(p.title)}</b></p>`).join("")}</div>` : ""}
     ${(() => { // 2026-11-27: 「作った」になった料理だけ聞く
@@ -1865,6 +1881,7 @@ function openSlot(d, m) {
     ${m === SIKOMI && !list.length ? `<div class="card"><h3>仕込みのレシピから選ぶ</h3><p class="note">浅漬けは、翌日の夜と翌々日の朝の副菜（作り置き）にも入ります。塩麹は、できたら在庫に入ります。</p><div class="grid2">${S.recipes.filter(r => /仕込み用/.test(r.memo || "")).map(r => `<button class="btn ghost" data-sik="${esc(r.id)}">${esc(r.title)}</button>`).join("")}</div></div>` : ""}
     ${!done && m !== SIKOMI ? `<div class="grid2 slalts"><button class="btn ghost" id="slAlt">🔁 違うものを食べたい</button>${list.some(p => p.status !== "作った") ? `<button class="btn ghost" id="slSkip">🚫 食べない</button>` : ""}</div>` : ""}
     <button class="btn ghost wide" id="slClose">閉じる</button>`);
+  $("sheetBody").dataset.slot = d + "|" + m;   // 写真の保存が終わった時に、この食事を開いていれば開き直す
   $("slClose").onclick = closeSheet;
   document.querySelectorAll("#sheetBody [data-sik]").forEach(b => b.onclick = async () => {
     const r = recipeOf(b.dataset.sik); if (!r) return;
@@ -1898,7 +1915,7 @@ function openSlot(d, m) {
     busy(false);
   };
   bindSwap(d, m);
-  if (ph) { $("slPh").onclick = () => showPhoto(ph); $("slPhDel").onclick = async () => { if (!confirm("この写真を消しますか？")) return; busy(true, "消しています…"); try { await run("deletePhoto", ph.id); S.photos = S.photos.filter(x => x.id !== ph.id); draw(); openSlot(d, m); } catch (e) { alert(e.message); } busy(false); }; }
+  if (ph) { $("slPh").onclick = () => showPhoto(ph); if ($("slPhDel")) $("slPhDel").onclick = async () => { if (!confirm("この写真を消しますか？")) return; busy(true, "消しています…"); try { await run("deletePhoto", ph.id); S.photos = S.photos.filter(x => x.id !== ph.id); draw(); openSlot(d, m); } catch (e) { alert(e.message); } busy(false); }; }
   const sd = $("slDel"); if (sd) sd.onclick = async () => { const ids = list.filter(x => x.status !== "作った").map(x => x.id); if (!confirm(`${fmtDay(d)} ${MEAL_LABEL[m]}の料理（${uniq.map(p => p.title).join("・")}）を献立から外しますか？`)) return; const lo0 = new Set(leftovers(S.plans).map(x => x.s.id + x.left)); busy(true, "外しています…"); try { await run("deletePlans", ids); await load(); busy(false); if (await offerLeftovers(lo0)) return; openSlot(d, m); } catch (e) { alert(e.message); } busy(false); };
   const ck = $("slCook"); if (ck) ck.onclick = () => allDone ? startCook(ckC, d, m) : askServings(ckC, d, m);
   const skd = $("slSikDel"); if (skd) skd.onclick = async () => { const own = sikI.list.filter(x => x.status !== "作った"), lo = own.flatMap(chainOf), ids = [...new Set([...own, ...lo].map(x => x.id))]; if (!confirm(`${fmtDay(d)}の仕込み（${uniqPlans(own).map(p => p.title).join("・")}）を外しますか？${lo.length ? `\n副菜として入っている分（${[...new Set(lo.map(p => `${fmtDay(p.date)}${MEAL_LABEL[p.meal]}`))].join("・")}）も外します。` : ""}`)) return; busy(true, "外しています…"); try { await run("deletePlans", ids); await load(); } catch (e) { alert(e.message); } busy(false); openSlot(d, m); };
@@ -4493,15 +4510,27 @@ function rulePlan(tg, keepPlans, opt) {
     dinner(d, m, m === "夜" && nxs.some(y => y.st === "lo"), st === "easy", (m === "夜" && nxs.some(y => y.st === "lo" && y.bento)) || !!x.bento);   // 弁当の枠で作り置きが無い時は、朝に作って詰める（詰められる物）
   });
   curWho = 0; curSplit = false;
+  // 2026-11-30: 在庫にある作った物（仕込みの漬物など）を、量がある分だけ、これからの夜ごはんに作り置きとして付ける（作った漬物を食べない献立になっていた）
+  const madeUsed = new Set();
+  pool.filter(r => madeOut(r)).forEach(r => {
+    const mo = madeOut(r), q = pqAll(mo.amount)[0], have = pqAll(mo.s.qty)[0], sv = +r.servings || 2;
+    let left = q && have && have.u === q.u ? sv * have.n / q.n : sv;
+    left -= keepPlans.filter(p => p.recipeId === r.id && p.date >= t0 && p.status !== "作った" && isLo(p)).reduce((t, p) => t + (+p.people || 2), 0);
+    for (const y of slots.filter(y => y.m === "夜" && y.d <= (mo.s.exp || "9999-12-31"))) {
+      if (left < 1.5) break; const at = meals.filter(z => z.date === y.d && z.meal === "夜"); if (!at.length || at.some(z => z.recipe_id === r.id) || at.length >= 4) continue;
+      if (meals.some(z => z.date === shiftDay(y.d, -1) && z.meal === "夜" && z.recipe_id === r.id)) continue;   // 同じ漬物は1日おきに
+      push(y.d, "夜", r, true, 0); left -= 2; madeUsed.add(r.id);
+    }
+  });
   // 仕込み（週1回まで）: 週の終わりに残る見込みの野菜（白菜・大根・キャベツなど、在庫の分）があれば、それを使う本の漬物（一晩以上おく物）を夜ごはんの日に仕込み、
   //   そのあとの夜ごはん2回に副菜として付ける（作り置き）
   {
     const tmpPlans = keepPlans.concat(meals.map((x, i) => ({ id: "rp" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
     const lastD = slots.length ? slots[slots.length - 1].d : t0, VEG_P = /白菜|大根|キャベツ|きゅうり|かぶ|にんじん|人参|チンゲンサイ|青梗菜|セロリ|なす|れんこん|ごぼう|小松菜/;
     const rest = leftovers(tmpPlans, lastD).filter(o => VEG_P.test(normName(o.s.name)));
-    const PK = x => x.book && x.rest && /漬|ピクルス|なます|甘酢/.test(x.r.title) && x.kind !== "主菜" && x.kind !== "主食";
+    const PK = x => x.book && !madeOut(x.r) && x.rest && /漬|ピクルス|なます|甘酢/.test(x.r.title) && x.kind !== "主菜" && x.kind !== "主食";
     const dins = slots.filter(y => y.m === "夜" && meals.some(z => z.date === y.d && z.meal === "夜"));
-    for (const o of rest) {
+    for (const o of (madeUsed.size ? [] : rest)) {   // 在庫の作った漬物を食べている週は、新しく仕込まない
       const pk = best(all.filter(x => PK(x) && x.sids.has(o.s.id)), x => base(x, t0, "sik") - x.buy.length * 2); if (!pk) continue;
       const day = dins.find(y => y.st !== "lo" && dins.filter(z => z.d > y.d).length >= 2); if (!day) break;
       meals.push({ date: day.d, meal: "仕込み", dish: pk.r.title, people: 1, who: 0, leftover: false, recipe_id: pk.id }); commit(pk, day.d);
