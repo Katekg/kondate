@@ -3828,14 +3828,26 @@ function likeOnDay(d, plans) {
 }
 // レシピ帳の一覧（AIに渡す）: 料理ごとに id・種類・人数・1人分kcal・主な材料と量
 function catalogText() {
-  const Rt = rates(), list = recipeBook().filter(r => Rt[r.id] !== "bad" && ingsOf(r).length);
-  [RICE_AM, RICE_LD].forEach(id => { const r = recipeOf(id); if (r && !list.includes(r)) list.push(r); });
+  const Rt = rates(), all = recipeBook().filter(r => Rt[r.id] !== "bad" && ingsOf(r).length);
+  // 2026-11-30: 一覧を絞る。レシピ帳が1,500品をこえ、依頼文が約16万字になって、サーバーがAIの作業の記録（シートの1マス＝5万字まで）を書けず、献立づくりが止まっていた。
+  //   在庫を使える料理を先に、種類ごとに順番に選び、一覧が約 CAT_MAX 字に収まるところまで入れる。日によって選ぶ順を少し変える（同じ料理ばかりにならないように）
+  const CAT_MAX = 15000, stk = S.stock.filter(x => hasQty(x) && !isSeas(x)), soon = new Set(stk.filter(x => x.exp && x.exp <= shiftDay(today(), 5)).map(x => x.id));
+  const near = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -7)).map(p => p.recipeId));
+  const hsh = t => { let h = 0; for (const ch of String(t) + today()) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) / 4294967296; };
+  const score = r => { let v = hsh(r.id); const used = new Set(); ingsOf(r).forEach(i => { if (SEAS_RE.test(normName(i.name))) return; const m = matchStock(i.name); if (m && !isSeas(m) && !used.has(m.id)) { used.add(m.id); v += soon.has(m.id) ? 4 : 2; } }); if (Rt[r.id] === "good") v += 2; return v; };
+  const fixed = all.filter(r => !bookOf(r) || near.has(r.id));
+  [RICE_AM, RICE_LD].forEach(id => { const r = recipeOf(id); if (r && !fixed.includes(r)) fixed.push(r); });
+  const byKind = {}; all.filter(r => !fixed.includes(r)).map(r => ({ r, v: score(r) })).sort((a, b) => b.v - a.v).forEach(x => (byKind[kindOf(x.r)] = byKind[kindOf(x.r)] || []).push(x.r));
+  const ORDER = ["主菜", "副菜", "主菜", "汁物", "副菜", "主食", "主菜", "おやつ", "副菜", "その他"], list = [...fixed];
+  let size = list.reduce((t, r) => t + r.title.length + 90, 0);
+  for (let k = 0, miss = 0; size < CAT_MAX && miss < ORDER.length; k++) { const q = byKind[ORDER[k % ORDER.length]]; if (!q || !q.length) { miss++; continue; } miss = 0; const r = q.shift(); list.push(r); size += r.title.length + 90; }
   const main = r => ingsOf(r).filter(i => !SEAS_RE.test(normName(i.name)) && !/^(水|湯)$/.test(normName(i.name))).slice(0, 6).map(i => `${normName(i.name)}${i.amount}`).join("・");
   // 2026-11-27: しばらく使っていない調味料を使うレシピに印を付ける（一覧の材料には調味料を出していないため、AIが選べなかった）
   const stale = staleSeasonings(S.plans.filter(p => p.date <= today())), staleOf = r => stale.filter(st => ingsOf(r).some(i => { const m = matchStock(i.name); return m && m.id === st.id; })).map(st => normName(st.name));
   const recentAt = new Map(); (S.plans || []).filter(p => p.date >= shiftDay(today(), -7) && p.date < today() && !isLo(p)).forEach(p => { if (!recentAt.has(p.recipeId) || recentAt.get(p.recipeId) < p.date) recentAt.set(p.recipeId, p.date); });
   const subs = Object.entries(ING_SUB).map(([k]) => { const o = subOf(k); return o ? `${k}→${o.use}${o.amount && o.amount !== "同量" ? `（${o.amount}）` : ""}` : ""; }).filter(Boolean);
   return `■レシピ帳（献立は必ずこの中から選ぶ。新しい料理は作らない）
+- 一覧は、レシピ帳（${all.length}品）から、在庫を使える料理を中心に${list.length}品を選んだもの。
 - 料理は必ず下の一覧から選び、meals に recipe_id を書く。recipe は書かない（材料・手順・栄養はレシピ帳のものを使う）。
 - dish はレシピ帳の料理名をそのまま書く（料理名を短くする決まりより優先）。量は people（食べる人数）で調整される。作り置きの分は、作り置きを食べる枠を leftover:true で入れれば足される。
 - 一覧に合う料理が無い枠は、その枠を空けずに、いちばん近い料理を選ぶ（主菜なら主菜）。行事の日も、一覧の中から行事に合いそうな料理を選ぶ。
@@ -4145,7 +4157,10 @@ async function askAi(prompt, meta) {
   if (!meta.auto) { closeSheet(); if (S.draft) { S.holdDraft = S.draft; lsSet("draftHold", S.draft); S.draft = null; keepDraft(); } S.tab = "menu"; window.scrollTo(0, 0); }
   draw(); window.scrollTo(0, 0);
   let res;
-  try { res = await run0("aiJob", id, prompt, JSON.stringify({ ...meta, prompt })); }
+  // 2026-11-30: サーバーは依頼（meta）をシートの1マスに書く。5万字をこえると書けずに止まるので、送る前に確かめて知らせる
+  const metaStr = JSON.stringify({ ...meta, prompt });
+  if (metaStr.length > 48000) { failJob(`依頼の文が長すぎて、サーバーに保存できません（約${Math.round(metaStr.length / 1000)}千字。5万字まで）。期間を短くして頼んでください。`, null, null, meta); return; }
+  try { res = await run0("aiJob", id, prompt, metaStr); }
   catch (e) {
     if (S.applied === id || (S.cancelled && S.cancelled.has(id))) return;
     // 答えを待つ通信が切れても（アプリを閉じた・電波など）、サーバーでは考え続けている。サーバーの記録で決める:
