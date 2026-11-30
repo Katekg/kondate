@@ -4295,11 +4295,12 @@ function rulePlan(tg, keepPlans, opt) {
   // 言葉ごとに「N回」と書いてあればN回、無ければ1回まで優先する（それ以上は同じ料理ばかりにならないよう、優先しない）
   const wishN = {}; wish.split(/[、,，。\s]+/).forEach(seg => { const m = seg.match(/([0-9０-９]+)\s*回/); const w = seg.replace(/を.*$|が.*$|は.*$|多め|少なめ|[0-9０-９]+回|週.*$/g, "").trim(); if (w) wishN[w] = m ? +m[1].normalize("NFKC") : 1; });
   // 2026-11-30: 書き方のゆれ（鮭・サケ・ザケ・サーモン、豚肉・ポーク など）とひらがな・カタカナの違いも同じに見る（「鮭」と書いても塩ザケの料理に当たらなかった）
-  const W_SYN = [/^(鮭|さけ|しゃけ|サケ|シャケ|ザケ|サーモン)$/, "鮭|さけ|しゃけ|ザケ|サーモン"], W_SYNS = [W_SYN, [/^(豚|豚肉|ぶた|ポーク)$/, "豚|ポーク"], [/^(鶏|鶏肉|とり|とり肉|チキン)$/, "鶏|チキン|とり肉"], [/^(牛|牛肉|ビーフ)$/, "牛(?!乳)|ビーフ"], [/^(さば|サバ|鯖)$/, "さば|鯖"], [/^(あじ|アジ|鯵)$/, "あじ|鯵"], [/^(たら|タラ|鱈)$/, "たら|鱈"], [/^(ぶり|ブリ|鰤)$/, "ぶり|鰤"], [/^(えび|エビ|海老)$/, "えび|海老"], [/^(卵|たまご|玉子)$/, "卵|たまご|玉子"], [/^(ほうれん草|ほうれんそう)$/, "ほうれん草|ほうれんそう"], [/^(にんじん|人参)$/, "にんじん|人参"], [/^(玉ねぎ|たまねぎ)$/, "玉ねぎ|たまねぎ"]];
+  const W_SYN = [/^(鮭|さけ|しゃけ|サケ|シャケ|ザケ|サーモン)$/, "鮭|さけ|しゃけ|ザケ|サーモン"], W_SYNS = [W_SYN, [/^(豚|豚肉|ぶた|ポーク)$/, "豚|ポーク"], [/^(鶏|鶏肉|とり|とり肉|チキン)$/, "鶏|チキン|とり肉"], [/^(牛|牛肉|ビーフ)$/, "牛(?!乳)|ビーフ"], [/^(さば|サバ|鯖)$/, "さば|鯖"], [/^(あじ|アジ|鯵)$/, "あじ|鯵"], [/^(たら|タラ|鱈)$/, "たら|鱈"], [/^(ぶり|ブリ|鰤)$/, "ぶり|鰤"], [/^(えび|エビ|海老)$/, "えび|海老"], [/^(卵|たまご|玉子)$/, "卵|たまご|玉子"], [/^(ほうれん草|ほうれんそう)$/, "ほうれん草|ほうれんそう"], [/^(にんじん|人参)$/, "にんじん|人参"], [/^(玉ねぎ|たまねぎ)$/, "玉ねぎ|たまねぎ"], [/^(麺|麺類|めん|めん類|ヌードル)$/, "うどん|(?<!焼き|揚げ)そば(?!粉)|そうめん|ひやむぎ|冷や麦|きしめん|パスタ|スパゲ|マカロニ|ペンネ|らーめん|ラーメン|中華めん|中華麺|焼きそば|ビーフン|フォー|冷麺"], [/^(ご飯もの|丼|どんぶり)$/, "丼|ごはん|ご飯|炊き込み|チャーハン|ピラフ|リゾット"]];
   const wishRe = w => { const k = kanaN(w), hit = W_SYNS.find(([re]) => re.test(w) || re.test(k)); return new RegExp(hit ? kanaN(hit[1]) : k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); };
-  const wishHit = (w, x) => w === "魚" ? /^(魚|魚介)$/.test(x.pc) : wishRe(w).test(kanaN(x.r.title + " " + ingsOf(x.r).map(i => i.name).join(" ")));
+  const W_CU = { 和食: "和", 和: "和", 洋食: "洋", 洋: "洋", 中華: "中", 中華料理: "中", 中国料理: "中", 韓国: "韓", 韓国料理: "韓", エスニック: "エスニック", アジア: "エスニック" };   // 2026-11-30: 「中華」「和食」は料理の系統で見る
+  const wishHit = (w, x) => w === "魚" ? /^(魚|魚介)$/.test(x.pc) : W_CU[w] ? x.t.cu === W_CU[w] && x.kind === "主菜" : wishRe(w).test(kanaN(x.r.title + " " + ingsOf(x.r).map(i => i.name).join(" ")));
   const wishDone = {};
-  const wishB = x => { let v = 0; wishW.forEach(w => { if ((wishDone[w] || 0) < (wishN[w] || 1) && wishHit(w, x)) v += x.kind === "主菜" ? 9 : 6; }); return v; };   // 2026-11-30: 3 → 6（値段の点に負けて、希望の食材が入らなかった）
+  const wishB = x => { let v = 0; wishW.forEach(w => { if ((wishDone[w] || 0) < (wishN[w] || 1) && wishHit(w, x)) v += x.kind === "主菜" || x.kind === "主食" ? 9 : 6; }); return v; };   // 2026-11-30: 3 → 6（値段の点に負けて、希望の食材が入らなかった）
   const styles = new Set(), used = new Set(), stockUse = new Map(), toBuy = new Map(), dayMains = new Map(), dayPC = new Map(), dayFl = new Map(), cuCount = {}, cooked = [], meals = [];
   // 2026-11-30: 前から決まっている献立（前の週の夜・作り置きを食べる昼など）の主な食材も、似た料理を避ける判断に入れる（作り置きの豆もやしのナムルと、同じ日の夜にもやしと卵の炒めもの、になっていた）
   const regDay = (d, x) => { if (!x) return; if (x.main) dayMains.set(d, (dayMains.get(d) || []).concat(x.main)); if (x.kind === "主菜" && x.pc) dayPC.set(d, (dayPC.get(d) || []).concat(x.pc)); };
@@ -4310,6 +4311,7 @@ function rulePlan(tg, keepPlans, opt) {
   const hsh = t => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) / 4294967296; };
   // sh: この料理に回せる1人分の予算（円）。0なら値段を見ない
   const keepByDay = new Map(); keepPlans.filter(p => p.date >= shiftDay(t0, -2) && !isLo(p) && !isOut(p) && p.recipeId).forEach(p => keepByDay.set(p.date, (keepByDay.get(p.date) || []).concat(p.recipeId)));
+  const NOODLE_RE = /パスタ|スパゲ|うどん|そば|そうめん|にゅうめん|ラーメン|ビーフン|焼きそば|ペペロンチーノ/;
   const STC = opt._stc || new Map(), starchOf = r => { if (!STC.has(r.id)) STC.set(r.id, /じゃがいも|じゃが芋|ポテト|かぼちゃ|さつまいも|里芋|さといも|長いも|マカロニ|パスタ|スパゲ|春雨|はるさめ/.test(r.title + " " + ingsOf(r).slice(0, 4).map(i => i.name).join(" "))); return STC.get(r.id); };
   const MI = opt._mi || new Map(), miOf = r => { if (!MI.has(r.id)) MI.set(r.id, { m: mainIngs(r), k: kindOf(r), e: isEasyRecipe(r) }); return MI.get(r.id); };
   const likeF = (a, b) => { if (!a || !b || !bookOf(b)) return false; const A = miOf(a), B = miOf(b); return A.k === B.k && A.e === B.e && A.m.some(z => B.m.includes(z)); };
@@ -4327,6 +4329,8 @@ function rulePlan(tg, keepPlans, opt) {
     if (Rt[x.id] === "good") v += 1;
     const near = [shiftDay(d, -1), d, shiftDay(d, 1)].flatMap(dd => dayMains.get(dd) || []);
     if (x.book && x.main && near.includes(x.main)) v -= 8;
+    // 2026-11-30: 麺の料理は、同じ日と次の日に続けない（昼うどん・夜にゅうめん、になっていた）
+    if (NOODLE_RE.test(x.r.title) && meals.some(y => (y.date === d || y.date === shiftDay(d, -1) || y.date === shiftDay(d, 1)) && NOODLE_RE.test(y.dish))) v -= 10;
     // 2026-11-30: アプリの「似た料理あり」と同じ見方（主な材料・種類・手間が同じ）で、前後の日に似た料理があれば避ける（ツナのパンの次の日に、ツナのご飯 など）
     if (x.book) { const ds = [shiftDay(d, -1), d, shiftDay(d, 1)], near2 = ds.flatMap(dd => (keepByDay.get(dd) || []).concat(meals.filter(y => y.date === dd && y.meal !== "仕込み").map(y => y.recipe_id))); if (near2.some(id => id !== x.id && likeF(x.r, (info.get(id) || {}).r || recipeOf(id)))) v -= 8; }   // 2026-11-30: 4 → 8（朝のツナのパンの次の日の昼に、ツナのご飯が続いていた）
     // 主菜は、前の2日と同じ肉・魚の種類、同じ味付けを避ける。高い食材（牛肉・エビなど）は控えめに
@@ -4353,6 +4357,7 @@ function rulePlan(tg, keepPlans, opt) {
     if ((m2 => miOf(s.r).m.some(z => m2.includes(z)))(miOf(m.r).m)) v -= 4;
     // いも・かぼちゃ・パスタなど、おなかにたまる物どうしは重ねない（ポテトマッシュキッシュにタラモサラダ など）
     if (starchOf(s.r) && starchOf(m.r)) v -= 6;
+    if ((a.cu === "洋" || a.cu === "エスニック") && /みそ汁|味噌汁|豚汁|けんちん/.test(s.r.title)) v -= 4;   // キッシュにみそ汁 など
     if (b.heavy === "こってり") v -= 1.5;   // 副菜・汁物は重すぎない物を
     if (s.bread || s.sauce) v -= 20;          // ご飯の献立に、パンの料理・ソースだけの物は付けない
     if (s.pc && s.pc === m.pc && !/^(卵|大豆)$/.test(s.pc)) v -= 6;   // 主菜と同じ肉・魚（2026-11-30: 2 → 6。さばの主菜に、鮭の副菜が付いていた）
@@ -4372,8 +4377,9 @@ function rulePlan(tg, keepPlans, opt) {
   const dinner = (d, m, lo, easy) => {
     // 2026-11-30: 名前がサラダ・マリネで、肉・魚・卵・豆腐などの名前が無い物（マカロニサラダ など）は主菜にしない
     const sideLike = x => /サラダ|マリネ/.test(x.r.title) && !/肉|鶏|豚|牛|チキン|鮭|サケ|ザケ|さば|サバ|あじ|いか|イカ|えび|エビ|たこ|タコ|ツナ|卵|豆腐|サーモン|ほたて|かつお|まぐろ/.test(x.r.title);
-    const key = d + m, okM = x => !x.rest && !x.sauce && !x.bread && x.prot && !sideLike(x) && !(x.main && vegBase(x.main)) && (x.kind === "主菜" || (easy && x.kind === "主食" && x.book && x.prot && !/^白ごはん/.test(x.r.title) && !/サラダ|マリネ|あえ|和え/.test(x.r.title))) && (!easy || x.easy);   // 2026-11-30: マカロニサラダなどは主役にしない
-    const keepB = x => !lo ? 0 : x.keep >= 2 ? 1.5 : x.keep === 1 ? -4 : (x.t.how === "揚げる" || x.t.how === "あえる" || x.t.how === "生") ? -2 : 0;
+    const key = d + m, okM = x => !x.rest && !x.sauce && !x.bread && (x.prot || (x.kind === "主食" && wishB(x) > 0)) && !sideLike(x) && !(x.kind === "主菜" && x.main && vegBase(x.main)) && (x.kind === "主菜" || ((easy || wishB(x) > 0) && x.kind === "主食" && x.book && (x.prot || wishB(x) > 0) && !/^白ごはん/.test(x.r.title) && !/サラダ|マリネ|あえ|和え/.test(x.r.title))) && (!easy || x.easy || wishB(x) > 0);   // 2026-11-30: マカロニサラダなどは主役にしない
+    // 2026-11-30: 麺は作り置き（次の日の昼）に向かない
+    const keepB = x => !lo ? 0 : NOODLE_RE.test(x.r.title) ? -5 : x.keep >= 2 ? 1.5 : x.keep === 1 ? -4 : (x.t.how === "揚げる" || x.t.how === "あえる" || x.t.how === "生") ? -2 : 0;
     const shM = perPP(d, m) * .6, shS = perPP(d, m) * .3;
     const mn = best(all.filter(okM), x => base(x, d, key, shM) + keepB(x) - (cuCount[x.t.cu] || 0) * 0.4); if (!mn) return null; commit(mn, d);
     const sd = sideFor(mn, d, key, x => !easy || x.easy, shS); if (sd) commit(sd, d);
@@ -4393,7 +4399,8 @@ function rulePlan(tg, keepPlans, opt) {
     const prots = all.filter(x => (x.kind === "主菜" || x.kind === "副菜" || (!x.book && x.prot)) && x.morning && x.prot && !x.rest && !(nattoFull && NATTO && x.id === NATTO.id) && !(tofuFull && TOFU && x.id === TOFU.id));
     const riceSide = best(prots, x => base(x, d, key + "r") + (prevIds.has(x.id) ? -3 : 0) + (x.book ? 1 : -1.5 * usedN(x.id)));
     const vStaple = staple ? base(staple, d, key, shB) + (staple.prot ? 1 : -1) + (staple.bread && prevRice ? 5 : 0) : -Infinity, vRice = riceSide ? base(riceSide, d, key + "r") + (prevIds.has(riceSide.id) ? -3 : 0) + (riceSide.book ? 1 : -1.5 * usedN(riceSide.id)) + (prevRice ? -1.5 : 0.5) : -Infinity;
-    if (staple && vStaple >= vRice) { out.push(staple); commit(staple, d); if (!staple.prot) { const s2 = best(prots.filter(x => x.kind !== "主食"), x => base(x, d, key + "p")); if (s2) { out.push(s2); commit(s2, d); } } }
+    // 2026-11-30: パンの朝に納豆・冷ややっこ・和のおかずは付けない
+    if (staple && vStaple >= vRice) { out.push(staple); commit(staple, d); if (!staple.prot) { const s2 = best(prots.filter(x => x.kind !== "主食" && !(staple.bread && (x === I(NATTO) || x === I(TOFU) || (x.book && x.t.cu === "和")))), x => base(x, d, key + "p")); if (s2) { out.push(s2); commit(s2, d); } } }
     else { if (RAM) out.push(I(RAM)); if (riceSide) { out.push(riceSide); commit(riceSide, d); } else if (NATTO && !nattoFull) out.push(I(NATTO)); else if (TOFU && !tofuFull) out.push(I(TOFU)); }
     const kc = () => out.reduce((t, x) => t + (x ? x.kcal : 0), 0);
     // 2026-11-30: 牛乳・バナナがもう入っている時は、2つめを足さない（「牛乳/牛乳」の朝になっていた）
@@ -4456,7 +4463,12 @@ function rulePlan(tg, keepPlans, opt) {
     const nattoN = () => NATTO ? meals.filter(x => x.recipe_id === NATTO.id).length : 0;
     // 冷ややっこも週3回まで。1つの食事が4品以上になるときは足さない（主食・主菜・副菜・漬物にさらに足していた）
     const tofuN = () => TOFU ? meals.filter(x => x.recipe_id === TOFU.id).length : 0, nIn = m => meals.filter(x => x.date === d && x.meal === m).length;
-    for (const [m, r] of adds) { const n = dayKP(d); if (n.k >= TG.kcal * lim && n.p >= TG.p * lim) break; if (!r || has(m, r) || !meals.some(x => x.date === d && x.meal === m)) continue; if (r === NATTO && nattoN() >= 6) continue; if (r === TOFU && tofuN() >= 3) continue; if (r !== MILK && nIn(m) >= 4) continue; push(d, m, r); }
+    for (const [m, r] of adds) { const n = dayKP(d); if (n.k >= TG.kcal * lim && n.p >= TG.p * lim) break; if (!r || has(m, r) || !meals.some(x => x.date === d && x.meal === m)) continue; if (r === NATTO && nattoN() >= 6) continue; if (r === TOFU && tofuN() >= 3) continue; if (r !== MILK && nIn(m) >= 4) continue;
+      // 2026-11-30: その食事にもう同じ物が入っている時は足さない（納豆キムチに納豆、豆腐のみそ汁に冷ややっこ、パンの朝に納豆）
+      const inMeal = meals.filter(x => x.date === d && x.meal === m).map(x => recipeOf(x.recipe_id)).filter(Boolean), key2 = r === NATTO ? /納豆/ : r === TOFU ? /豆腐/ : null;
+      if (key2 && inMeal.some(z => key2.test(z.title + " " + ingsOf(z).map(i => i.name).join(" ")))) continue;
+      if (key2 && m === "朝" && inMeal.some(z => /パン|トースト|サンド/.test(z.title))) continue;
+      push(d, m, r); }
   });
   const nShort = [...new Set(meals.map(x => x.date))].filter(d => { const n = dayKP(d); return n.k < TG.kcal * lim || n.p < TG.p * lim; });
   // 材料費の目安: 食べる分（作り置きを食べる枠も含む）× 1人分の材料費。仕込みの枠は、あとで食べる枠で数える
