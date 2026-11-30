@@ -3827,17 +3827,44 @@ function likeOnDay(d, plans) {
   return out;
 }
 // レシピ帳の一覧（AIに渡す）: 料理ごとに id・種類・人数・1人分kcal・主な材料と量
-function catalogText() {
-  const Rt = rates(), list = recipeBook().filter(r => Rt[r.id] !== "bad" && ingsOf(r).length);
+// 2026-11-30: レシピ帳を3つのグループ（A・B・C）に分け、週ごとに順番に渡す（一度に渡す量を3分の1に）。
+//   分け方: 「種類×主な食材」（主菜・大根、副菜・大根…）ごとに、A→B→C→A…と順に配る。どのグループにも、どの食材の主菜・副菜・汁物もそろうように
+const CAT_N = 3, CAT_NAMES = "ABC";
+const mainIngOf = r => { const i = ingsOf(r).find(x => !SEAS_RE.test(normName(x.name)) && !/^(水|湯)$/.test(normName(x.name)) && !isRice(x.name)); return i ? ((vegBase(i.name) || {}).name || normName(i.name)) : ""; };
+let CG_ = null;
+function catGroups() {
+  const key = (S.recipes || []).length + "|" + ((S.recipes || [])[0] || {}).id;
+  if (CG_ && CG_.key === key) return CG_.m;
+  const m = new Map(), bk = new Map();
+  recipeBook().filter(r => bookOf(r)).sort((a, b) => String(a.id).localeCompare(String(b.id))).forEach(r => { const k = kindOf(r) + "|" + mainIngOf(r); bk.set(k, (bk.get(k) || []).concat(r)); });
+  // 食材ごとの最初の配り先を少しずつずらす（1品しかない食材が全部Aに入らないように）
+  let off = 0; [...bk.keys()].sort().forEach(k => { bk.get(k).forEach((r, i) => m.set(r.id, (off + i) % CAT_N)); off++; });
+  CG_ = { key, m }; return m;
+}
+// 今週のグループ（週ごとに A→B→C と回る。同じ週の組み直しは同じグループ）
+const weekGroup = () => { const d = new Date(today() + "T00:00:00"); return Math.floor((d.getTime() / 864e5 + 4) / 7) % CAT_N; };
+function catalogText(grp) {
+  const Rt = rates(), all = recipeBook().filter(r => Rt[r.id] !== "bad" && ingsOf(r).length), G = catGroups();
+  grp = grp == null ? weekGroup() : ((+grp % CAT_N) + CAT_N) % CAT_N; S.catGrp = grp;
+  // 1. 今週のグループの料理と、本以外（白ごはん・そのまま食べる物・手で入れたレシピ）・この前後7日の献立の料理
+  const near = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -7)).map(p => p.recipeId));
+  const list = all.filter(r => !bookOf(r) || G.get(r.id) === grp || near.has(r.id));
   [RICE_AM, RICE_LD].forEach(id => { const r = recipeOf(id); if (r && !list.includes(r)) list.push(r); });
-  // 2026-11-30: レシピ帳の全部（約1,500品）を渡す。1行を短くする（量・人数を省き、材料は名前だけ5つまで）。長い依頼はサーバーが複数のマスに分けて保存する
+  // 2. 在庫の食材（調味料以外。期限が近い物・野菜室・生の肉魚）を使う料理を、ほかのグループからも足す（食材ごとに8品まで。期限が近い物は12品まで）
+  const inList = new Set(list.map(r => r.id)), soonD = shiftDay(today(), 7);
+  const want = S.stock.filter(x => hasQty(x) && !isSeas(x) && ((x.exp && x.exp <= soonD) || /野菜室|冷蔵|瞬冷凍/.test(x.cat || "")));
+  let extra = 0; const uses = new Map(); all.forEach(r => { if (!inList.has(r.id)) uses.set(r.id, new Set(ingsOf(r).map(i => (matchStock(i.name) || {}).id).filter(Boolean))); });
+  want.sort((a, b) => String(a.exp || "9").localeCompare(String(b.exp || "9"))).forEach(x => {
+    const cap = x.exp && x.exp <= shiftDay(today(), 3) ? 12 : 8;
+    all.filter(r => !inList.has(r.id) && uses.get(r.id) && uses.get(r.id).has(x.id)).slice(0, cap).forEach(r => { inList.add(r.id); list.push(r); extra++; });
+  });
   const main = r => ingsOf(r).filter(i => !SEAS_RE.test(normName(i.name)) && !/^(水|湯)$/.test(normName(i.name))).map(i => normName(i.name)).filter((x, k, l) => l.indexOf(x) === k).slice(0, 5).join("・");
   // 2026-11-27: しばらく使っていない調味料を使うレシピに印を付ける（一覧の材料には調味料を出していないため、AIが選べなかった）
   const stale = staleSeasonings(S.plans.filter(p => p.date <= today())), staleOf = r => stale.filter(st => ingsOf(r).some(i => { const m = matchStock(i.name); return m && m.id === st.id; })).map(st => normName(st.name));
   const recentAt = new Map(); (S.plans || []).filter(p => p.date >= shiftDay(today(), -7) && p.date < today() && !isLo(p)).forEach(p => { if (!recentAt.has(p.recipeId) || recentAt.get(p.recipeId) < p.date) recentAt.set(p.recipeId, p.date); });
   const subs = Object.entries(ING_SUB).map(([k]) => { const o = subOf(k); return o ? `${k}→${o.use}${o.amount && o.amount !== "同量" ? `（${o.amount}）` : ""}` : ""; }).filter(Boolean);
   return `■レシピ帳（献立は必ずこの中から選ぶ。新しい料理は作らない）
-- 一覧はレシピ帳の全部（${list.length}品）。1行の形: id｜料理名｜種類｜1人分kcal｜印｜主な材料（調味料以外の名前）。印は 朝＝朝向き（火も包丁もほぼ使わない）、簡＝簡単（火を使わない）、火＝火を使う。「家」と付いた物は本以外（白ごはん・そのまま食べる物・手で入れたレシピ）、ほかは料理本のレシピ。「持N」は日持ちN日。
+- 一覧は、レシピ帳（${all.length}品）を3つに分けたうちの今回の分（${CAT_NAMES[grp]}）と、在庫の食材を使う料理（ほかの分から${extra}品）。合わせて${list.length}品。1行の形: id｜料理名｜種類｜1人分kcal｜印｜主な材料（調味料以外の名前）。印は 朝＝朝向き（火も包丁もほぼ使わない）、簡＝簡単（火を使わない）、火＝火を使う。「家」と付いた物は本以外（白ごはん・そのまま食べる物・手で入れたレシピ）、ほかは料理本のレシピ。「持N」は日持ちN日。
 - 料理は必ず下の一覧から選び、meals に recipe_id を書く。recipe は書かない（材料・手順・栄養はレシピ帳のものを使う）。
 - dish はレシピ帳の料理名をそのまま書く（料理名を短くする決まりより優先）。量は people（食べる人数）で調整される。作り置きの分は、作り置きを食べる枠を leftover:true で入れれば足される。
 - 一覧に合う料理が無い枠は、その枠を空けずに、いちばん近い料理を選ぶ（主菜なら主菜）。行事の日も、一覧の中から行事に合いそうな料理を選ぶ。
@@ -3848,7 +3875,13 @@ function catalogText() {
 - 「しばらく使っていない在庫」と付いた料理は、在庫で眠っている調味料・粉物・乾物を使える。期間中に、それぞれを1回ずつ使えるように選ぶ（ほかの決まりより優先はしない）。\n- 「最近作った」と付いた料理（この7日以内に作った本のレシピ）は、同じ料理が続かないように選ばない。ほかに合う料理がどうしても無いときだけ使う。
 - 同じ日の中と、続く日（前の日・次の日）で、主な材料と種類・調理法が似た料理を2回入れない（例: 昼にキャロットラペなら、その日の夜と次の日ににんじんサラダは入れない。同じ日は作り置きを食べる枠も数える。次の日に作り置きを食べるのはよい）。
 - 1食の組み合わせ: 夜・昼は主食（白ごはん）＋主菜＋副菜か汁物。主食が入る料理（丼・カレー・パスタなど）には副菜か汁物を1品。主菜を2品にして副菜・汁物を無くさない（卵料理・豆腐料理も主菜に数える）。作り置きを食べる昼も、副菜か汁物の作り置きを一緒に回すか、1品足す。
-${list.map(r => { const b = bookOf(r); return `- ${r.id}｜${r.title}｜${kindOf(r)}｜${+r.kcal ? Math.round(+r.kcal) : ""}｜${stepsOf(r).length ? (isMorningEasy(r) ? "朝" : isEasyRecipe(r) ? "簡" : "火") : ""}｜${main(r)}${b ? "" : "｜家"}${r.keepDays && +r.keepDays > 1 ? `｜持${r.keepDays}` : ""}${(t => t.length ? `｜しばらく使っていない在庫: ${t.join("・")}` : "")(staleOf(r))}${recentAt.has(r.id) && b ? `｜最近作った（${recentAt.get(r.id).slice(5).replace("-", "/")}）` : ""}`; }).join("\n")}`;
+${list.map(r => { const b = bookOf(r); return `- ${r.id}｜${r.title}｜${kindOf(r)}｜${+r.kcal ? Math.round(+r.kcal) : ""}｜${stepsOf(r).length ? (isMorningEasy(r) ? "朝" : isEasyRecipe(r) ? "簡" : "火") : ""}｜${main(r)}${b ? "" : "｜家"}${r.keepDays && +r.keepDays > 1 ? `｜持${r.keepDays}` : ""}${(t => t.length ? `｜しばらく使っていない在庫: ${t.join("・")}` : "")(staleOf(r))}${recentAt.has(r.id) && b ? `｜最近作った（${recentAt.get(r.id).slice(5).replace("-", "/")}）` : ""}`; }).join("\n")}
+■（レシピ帳ここまで）`;
+}
+// 依頼文のレシピ帳の一覧を、次のグループに入れ替える（一覧が無い依頼はそのまま）
+function swapCatalog(prompt, grp) {
+  const re = /■レシピ帳（[\s\S]*?■（レシピ帳ここまで）/; if (grp == null || !re.test(prompt)) return { prompt, grp };
+  const g = (+grp + 1) % CAT_N, t = catalogText(g); return { prompt: prompt.replace(re, () => t), grp: g };
 }
 // AIの答えを、レシピ帳のレシピだけにする: recipe_id が無い・違う料理は料理名で探し、見つからない料理は bad に
 function pickFix(meals) {
@@ -4142,6 +4175,7 @@ async function askAi(prompt, meta) {
   const id = "j" + Date.now();
   if (S.jobFail) { S.jobFail = null; try { localStorage.removeItem("jobFail"); } catch (e) {} }
   meta = { ...meta, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: S.dealText || "" } };
+  if (meta.grp == null && /■レシピ帳（/.test(prompt)) meta.grp = S.catGrp;
   S.jobId = id; S.jobWait = { id, startedAt: Date.now(), auto: !!meta.auto, label: meta.auto ? "期限が近い物の使い道を考えています" : meta.kind === "ask" ? "頼んだことを考えています" : "献立を作成中です" };
   // 頼んだらすぐ献立タブの一番上へ（上の帯で「作成中」が見える）。見ていた案はしまっておき、失敗したら戻す
   if (!meta.auto) { closeSheet(); if (S.draft) { S.holdDraft = S.draft; lsSet("draftHold", S.draft); S.draft = null; keepDraft(); } S.tab = "menu"; window.scrollTo(0, 0); }
@@ -4204,7 +4238,8 @@ async function applyAi(res, meta, prompt, id) {
     { const rs = shopItems(st.plans).filter(i => i.rest && own.has(normName(i.name))); if (rs.length) bad.push(`売っている単位で買うと余る野菜がある: ${rs.map(i => `${i.name}（${buyText(i)}買って${i.rest}余る）`).join("、")}。余る分は、ほかの料理（炒め物・汁物・煮物・付け合わせなど）の分量を増やして入れてしまってよいので、買った分を使い切る。増やした料理は栄養（kcal・P・F・C）もその分足す。調味料のバランスは崩さない`); }
     { const wr = wasteRaw(st.plans); if (wr.length) bad.push(`期限までに使い切れない食材がある: ${wr.map(x => `${x.s.name} ${x.left}（期限 ${x.s.exp}）`).join("、")}。期限の日までのどこかの料理で、残さず使い切る（同じ料理の分量を増やすか、その食材を使う本のレシピを足す）`); }
     const left = leftovers(st.plans).filter(x => (meta.mustUse || []).includes(x.s.id)); if (left.length) bad.push(`使い切るはずの食材がまだ残る: ${leftoverText(left)}。分量を増やすか、この食材を使う料理を足して使い切る`);
-    if (bad.length) { S.prevDraft = S.draft; S.draft = null; await askAi(prompt + `\n【前の案の問題】${bad.join("。")}`, { ...m0, retried: true }); return; }
+    // 2026-11-30: 決まりを守れなかったときは、レシピ帳の次のグループ（A→B→C）に替えて1回だけやり直す
+    if (bad.length) { S.prevDraft = S.draft; S.draft = null; const ng = swapCatalog(prompt, m0.grp); await askAi(ng.prompt + `\n【前の案の問題】${bad.join("。")}`, { ...m0, grp: ng.grp, retried: true }); return; }
   }
   if (meta.mode === "fix") {
     const lacks = draftLacks();
