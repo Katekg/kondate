@@ -705,11 +705,8 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .daycard .mcard.out .dbox { background: color-mix(in srgb, var(--alert-fill) 60%, var(--surface)); border-color: color-mix(in srgb, var(--alert) 35%, var(--line)); }
 .daycard .dbox .dt.dout { font-weight: 800; }
 .daycard .dbox .dt.dout .tag { font-weight: 400; font-size: .68rem; vertical-align: middle; }
-/* 在庫タブ: 左右のスワイプで切り替えたとき、中身を横から入れる */
-@keyframes stkInL { from { transform: translateX(28px); opacity: .3; } to { transform: none; opacity: 1; } }
-@keyframes stkInR { from { transform: translateX(-28px); opacity: .3; } to { transform: none; opacity: 1; } }
-#app.stkInL > :not(.stkTop) { animation: stkInL .18s ease-out; }
-#app.stkInR > :not(.stkTop) { animation: stkInR .18s ease-out; }
+/* 在庫タブ: 左右のスワイプで、中身が指に付いて動く */
+#stkBody { display: grid; gap: 12px; min-width: 0; will-change: transform; }
 /* 2026-12-01: 1画面に収まらない日（おやつがある日・黄色い警告がある日など）は、段階的に詰めて1画面に収める（fitDay） */
 #app.cmp1 .daycard .mcards { justify-content: flex-start; gap: 6px; }
 #app.cmp1 .daycard { --dhd: 1.5rem; }
@@ -1640,18 +1637,36 @@ const fixRotate = () => { if (Math.abs(innerWidth - lastW) < 40) return; lastW =
   if (CK && !$("cook").hidden) { if (CK.phase === "cook" && CK.steps.length) drawCook(); } else if ($("sheet").hidden) draw();
 }, 300); };
 addEventListener("orientationchange", fixRotate); addEventListener("resize", fixRotate);
-// 2026-12-01: 在庫タブ: 左右のスワイプで「買い物・今週使う・残る」を切り替える（タイルを長押しで動かしている時・入力中は切り替えない）
+// 2026-12-01: 在庫タブ: 左右のスワイプで「買い物・今週使う・残る」を切り替える。中身（#stkBody）は指に付いて動き、
+//   離すと次のタブの中身が横から滑りこむ（献立タブの日の切り替えと同じ動き）。縦のスクロール・入力中・タイルを長押しで動かしている時は切り替えない
 { let sw = null; const SUBK = ["buy", "use", "rest"];
-  document.addEventListener("touchstart", e => { sw = S.tab === "stock" && $("sheet").hidden && e.touches.length === 1 && !e.target.closest("input, textarea, select, .stkTop") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
-  document.addEventListener("touchend", e => {
-    if (!sw || S.tab !== "stock" || $("dropZones")) { sw = null; return; }
-    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; sw = null;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-    const cur = document.querySelector(".stkSub [aria-current]"), i = SUBK.indexOf(cur ? cur.dataset.sub : "buy"), j = i + (dx < 0 ? 1 : -1);
-    if (j < 0 || j >= SUBK.length) return;
-    S.stockSub = SUBK[j]; S.stockSort = false; drawStock(); window.scrollTo(0, 0);
-    const app = $("app"); app.classList.remove("stkInL", "stkInR"); void app.offsetWidth; app.classList.add(dx < 0 ? "stkInL" : "stkInR"); setTimeout(() => app.classList.remove("stkInL", "stkInR"), 250);
-  }, { passive: true });
+  const curI = () => { const c = document.querySelector(".stkSub [aria-current]"); return SUBK.indexOf(c ? c.dataset.sub : "buy"); };
+  document.addEventListener("touchstart", e => { sw = S.tab === "stock" && $("sheet").hidden && !$("dropZones") && e.touches.length === 1 && !e.target.closest("input, textarea, select, .stkTop") && $("stkBody") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dir: null, el: $("stkBody"), i: curI() } : null; }, { passive: true });
+  document.addEventListener("touchmove", e => {
+    if (!sw || $("dropZones")) return;
+    const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (!sw.dir && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.dir = Math.abs(dx) > Math.abs(dy) * 1.2 ? "h" : "v";
+    if (sw.dir !== "h") return;
+    e.preventDefault();
+    const edge = (dx > 0 && sw.i === 0) || (dx < 0 && sw.i === SUBK.length - 1);   // 端のタブでは、少しだけ動いて戻る
+    sw.dx = edge ? dx / 4 : dx; sw.el.style.transition = "none"; sw.el.style.transform = `translateX(${sw.dx}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!sw) return; const s0 = sw; sw = null;
+    if (s0.dir !== "h") return;
+    const dx = s0.dx || 0, v = Math.abs(dx) / Math.max(1, Date.now() - s0.t), j = s0.i + (dx < 0 ? 1 : -1), W = innerWidth;
+    const go = (Math.abs(dx) > W * .25 || (v > .5 && Math.abs(dx) > 30)) && j >= 0 && j < SUBK.length;
+    if (!go) { s0.el.style.transition = "transform .2s ease-out"; s0.el.style.transform = "translateX(0)"; return; }
+    s0.el.style.transition = "transform .16s ease-in"; s0.el.style.transform = `translateX(${dx < 0 ? -W : W}px)`;
+    setTimeout(() => {
+      S.stockSub = SUBK[j]; S.stockSort = false; drawStock(); window.scrollTo(0, 0);
+      const nb = $("stkBody"); if (!nb) return;
+      nb.style.transition = "none"; nb.style.transform = `translateX(${dx < 0 ? W : -W}px)`; void nb.offsetWidth;
+      nb.style.transition = "transform .2s ease-out"; nb.style.transform = "translateX(0)";
+    }, 160);
+  };
+  document.addEventListener("touchend", end, { passive: true });
+  document.addEventListener("touchcancel", end, { passive: true });
 }
 // 献立タブ: 横スワイプで前後の日へ（指についてカードが動き、離すと次の日のカードが滑りこむ）。日の画面は縦に動かないように固定
 let swipe0 = null;
@@ -2562,7 +2577,7 @@ function drawStock() {
   const sub = S.stockSub || (items.length ? "buy" : "use");
   const SUBS = [["buy", `🛒 買い物${items.length ? `<span class="sn">${items.length}</span>` : ""}`], ["use", `📌 今週使う<span class="sn">${used.length}</span>`], ["rest", `🧺 残る<span class="sn">${restList.length}</span>`]];
   $("app").innerHTML = `<div class="stkTop"><div class="h2row"><h2>在庫</h2><div class="btns"><button class="btn ghost" id="foodBtn">💴 食費</button><button class="btn ghost" id="ruleBtn">📜 ルール</button><button class="btn ghost" id="ckBtn">📋 確認</button><button class="btn" id="addBtn">＋ 追加</button></div></div><div class="stkSub">${SUBS.map(([k, l]) => `<button type="button" data-sub="${k}" ${k === sub ? "aria-current" : ""}>${l}</button>`).join("")}</div></div>
-    ${wasteCard()}
+    <div id="stkBody">${wasteCard()}
     ${expiredCard()}
     ${sub === "buy" ? (items.length ? items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${esc(i.name)}<small>${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span>` : ""}買う: ${esc(buyText(i))}${shortText(i) ? (/（1つ買う）$/.test(shortText(i)) ? `（${esc(shortText(i).replace(/（1つ買う）$/, ""))} 使う）` : `（足りない分 ${esc(shortText(i))}）`) : ""}・${(q => q ? `在庫: ${esc(q)}` : "在庫なし")(shopStockQ(i))}</small></button><button type="button" class="chip sbsub" data-i="${n}">代用</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : "" : `<section class="card"><p class="note">買う物はありません</p></section>`) + (() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })() : ""}
     ${sub === "use" ? `    <section class="card"><div class="secthead"><h3>📌 今週使う在庫（${used.length}品）</h3>${period ? `<small>${period}</small>` : ""}</div>
@@ -2570,7 +2585,7 @@ function drawStock() {
       ${missing.length ? `<p class="note red">在庫に無い材料: ${esc(missing.join("、"))}</p>` : ""}
       <p class="note">タイルをタップすると、使う量の確認と、量の修正ができます。</p>
       ${gs.length ? (lackSet.size ? `<div class="fixbox ng"><b>このままだと献立に足りない材料があります: ${esc([...lackSet].join("、"))}</b></div>` : `<div class="fixbox okk"><b>今の在庫で、予定の献立は全部作れます</b></div>`) : ""}</section>` : ""}
-    ${sub === "rest" ? `<section class="card${sorting ? " sorting" : ""}" id="restSec"><div class="secthead"><h3>🧺 残る食材（${restList.length}品）</h3><span class="row" style="gap:6px;flex:none"><button class="chip" id="vegSet">📏 単位・買う単位</button><button class="chip" id="catEdit">✎ カテゴリ</button></span></div><p class="note">今週の献立で使ったあとに残る物です。今週使わない物は今ある量、今週使う物は使ったあとに残る量（「今週使った残り」）を出します。使い切る物は出ません。カテゴリの中は色の順に並びます。タイルを長押しすると、ほかのカテゴリへ移せます。</p>${byCat(restList) || `<p class="note">ありません</p>`}</section>${(us => us.length ? `<section class="card"><h3>🔄 自分で決めた代用（${us.length}）</h3><p class="note">買い物リストの「代用」で決めた物です。レシピのこの材料は、在庫の物を代わりに使います。</p><ul class="list">${us.map(([k, u]) => `<li><span class="nm">${esc(k)} → <b>${esc(u.use)}</b><small>${u.ru && u.su ? `${esc(u.rn)}${esc(u.ru)}＝${esc(u.sn)}${esc(u.su)}` : "同量"}</small></span><button class="chip" data-usdel="${esc(k)}">やめる</button></li>`).join("")}</ul></section>` : "")(Object.entries(userSubs()).filter(([, u]) => u && u.use))}` : ""}`;
+    ${sub === "rest" ? `<section class="card${sorting ? " sorting" : ""}" id="restSec"><div class="secthead"><h3>🧺 残る食材（${restList.length}品）</h3><span class="row" style="gap:6px;flex:none"><button class="chip" id="vegSet">📏 単位・買う単位</button><button class="chip" id="catEdit">✎ カテゴリ</button></span></div><p class="note">今週の献立で使ったあとに残る物です。今週使わない物は今ある量、今週使う物は使ったあとに残る量（「今週使った残り」）を出します。使い切る物は出ません。カテゴリの中は色の順に並びます。タイルを長押しすると、ほかのカテゴリへ移せます。</p>${byCat(restList) || `<p class="note">ありません</p>`}</section>${(us => us.length ? `<section class="card"><h3>🔄 自分で決めた代用（${us.length}）</h3><p class="note">買い物リストの「代用」で決めた物です。レシピのこの材料は、在庫の物を代わりに使います。</p><ul class="list">${us.map(([k, u]) => `<li><span class="nm">${esc(k)} → <b>${esc(u.use)}</b><small>${u.ru && u.su ? `${esc(u.rn)}${esc(u.ru)}＝${esc(u.sn)}${esc(u.su)}` : "同量"}</small></span><button class="chip" data-usdel="${esc(k)}">やめる</button></li>`).join("")}</ul></section>` : "")(Object.entries(userSubs()).filter(([, u]) => u && u.use))}` : ""}</div>`;
   $("app").querySelectorAll(".stkSub button").forEach(b => b.onclick = () => { S.stockSub = b.dataset.sub; S.stockSort = false; drawStock(); window.scrollTo(0, 0); });
   $("app").querySelectorAll(".tilebtn").forEach(b => b.onclick = () => { if (S.stockSort || S.lpFired) { S.lpFired = false; return; } openStockItem(b.dataset.id); });
   expiredBind($("app"), () => drawStock());
