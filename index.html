@@ -4748,11 +4748,12 @@ function gramsOf(name, amount) {
   if (v && n != null && t) { const per = t[1][v.u] || Object.values(t[1])[0]; if (per) return n * per; }
   const p = pqAll(a)[0]; if (!p) return null;
   if (t && t[1][p.u]) return p.n * t[1][p.u];
-  const DEF = { 切れ: 80, 尾: 80, 枚: /魚|さば|サバ|鮭|サケ|ザケ|たら|タラ|ダラ|あじ|アジ|ぶり|ブリ|いわし|イワシ|かじき|カジキ/.test(nm) ? 100 : /肉|ハム|ベーコン/.test(nm) ? 20 : /パン/.test(nm) ? 60 : 10, 個: /卵/.test(nm) ? 55 : 100, 丁: 300, 袋: 200, パック: 100, 缶: 70, 本: /ソーセージ|ウインナ/.test(nm) ? 20 : 100, 束: 200, 株: 200, かけ: 10 };
+  const DEF = { 切れ: 80, 尾: 80, 枚: /魚|さば|サバ|鮭|サケ|ザケ|たら|タラ|ダラ|あじ|アジ|ぶり|ブリ|いわし|イワシ|かじき|カジキ/.test(nm) ? 100 : /肉|ハム|ベーコン/.test(nm) ? 20 : /パン/.test(nm) ? 60 : 10, 個: /卵/.test(nm) ? 55 : /チーズ/.test(nm) ? 18 : 100, 丁: 300, 袋: 200, パック: 100, 缶: 70, 本: /ソーセージ|ウインナ/.test(nm) ? 20 : /小ねぎ|細ねぎ|わけぎ|万能ねぎ|青ねぎ/.test(nm) ? 5 : /とうがらし|唐辛子/.test(nm) ? 1 : 100, 束: 200, 株: 200, かけ: 10 };
   return DEF[p.u] != null ? p.n * DEF[p.u] : null;
 }
 // 材料1つの値段の目安（円）。調味料・米は rsEst
-const ingYen = (name, amount) => { const nm = normName(name); if (isRice(name) || isSeasN(nm) || /^(酒|水|湯|お湯|氷)$/.test(nm)) return 0; const e = PRICE100.find(([re]) => re.test(nm) || re.test(kanaN(nm))), g = gramsOf(name, amount); if (g == null) return e ? Math.round(e[1] * .8) : 60; return Math.round(g / 100 * (e ? e[1] : 80)); };
+// 2026-12-01: 唐辛子・ワイン・好みで入れる物は0円。量が分からない物（「1かけ分」「適量」など）は約15g分で見る（100gの8割で見ていて、にんにく1回120円になっていた）
+const ingYen = (name, amount) => { const nm = normName(name); if (isRice(name) || isSeasN(nm) || /^(酒|水|湯|お湯|氷)$/.test(nm) || /とうがらし|唐辛子|鷹の爪|ワイン/.test(nm) || isOptIng(name, String(amount || ""), false)) return 0; const e = PRICE100.find(([re]) => re.test(nm) || re.test(kanaN(nm))), g = gramsOf(name, String(amount || "").replace(/分/g, "")); if (g == null) return e ? Math.round(e[1] * .15) : 15; return Math.round(g / 100 * (e ? e[1] : 80)); };
 // 料理1人分の材料費の目安（調味料・米を除く）
 const recipeYen = r => { const sv = +(r && r.servings) || 2; return ingsOf(r).filter(i => !/^(水|湯|お湯)$/.test(normName(i.name)) && !isOptIng(i.name, String(i.amount || ""), false)).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / sv; };
 const COMMON_ING = /玉ねぎ|たまねぎ|にんじん|人参|じゃがいも|じゃが芋|キャベツ|白菜|大根|ねぎ|もやし|卵|豆腐|牛乳|豚|鶏|牛|ひき肉|鮭|サケ|ザケ|ツナ|ピーマン|しめじ|えのき|しいたけ|きのこ|小松菜|ほうれん草|トマト|きゅうり|食パン|パン|バナナ|納豆|ごはん|ご飯|米|小麦粉|片栗粉|かたくり粉|パン粉|チーズ|バター|ハム|ベーコン|ウインナ|ソーセージ|しょうが|生姜|にんにく|ごま|ちくわ|油揚げ|厚揚げ|わかめ|のり|かつお節|削り節|レモン|なす|かぼちゃ|さつまいも|さつま芋|ブロッコリー|れんこん|ごぼう|チンゲンサイ|青梗菜|水菜|ニラ|にら|豆苗|アボカド|りんご/;
@@ -5188,6 +5189,8 @@ function fitBudget(res, keepPlans, opt) {
   const end = meals.reduce((m, x) => x.date > m ? x.date : m, today());
   const toP = m => keepPlans.concat(m.map((x, i) => ({ id: "fb" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
   const wN = m => wasteRaw(toP(m), end).length;
+  //   在庫の肉・魚（買ってある物）が使われずに残る量（g）。予算合わせで、これを増やす入れ替えはしない（鶏もも3枚を買ったのに1枚半を残していた）
+  const meatLeft = m => { const res = reservations(planGroups(toP(m))); return S.stock.filter(x => hasQty(x) && MEATFISH_RE.test(normName(x.name))).reduce((t, x) => { const a = res[x.id] ? availableQty(x, res) : x.qty, g = a == null ? 0 : gramsOf(x.name, a); return t + (g || 0); }, 0); };
   while (usedCost(meals) > lim && Date.now() - t0 < 15000) {
     const U = new Set(meals.map(x => x.recipe_id).concat(keepPlans.filter(p => p.date >= today()).map(p => p.recipeId)));
     const opts = [];
@@ -5205,13 +5208,13 @@ function fitBudget(res, keepPlans, opt) {
       }
     });
     if (!opts.length) break;
-    const b0 = shopCost(toP(meals)), w0 = wN(meals);
+    const b0 = shopCost(toP(meals)), w0 = wN(meals), ml0 = meatLeft(meals);
     let best = null, bv = -Infinity;
     for (const o of opts.sort((a, b) => b.gain - a.gain).slice(0, 16)) {
       const save = o.copies.map(x => [x, x.recipe_id, x.dish]);
       let trial;
       if (o.r) { o.copies.forEach(x => { x.recipe_id = o.r.id; x.dish = o.r.title; }); trial = meals; } else trial = meals.filter(x => !o.copies.includes(x));
-      const v = wN(trial) > w0 ? -Infinity : o.gain - Math.max(0, shopCost(toP(trial)) - b0);
+      const v = wN(trial) > w0 || meatLeft(trial) > ml0 + 1 ? -Infinity : o.gain - Math.max(0, shopCost(toP(trial)) - b0);
       save.forEach(([x, id, d]) => { x.recipe_id = id; x.dish = d; });
       if (v > bv) { bv = v; best = o; }
     }
