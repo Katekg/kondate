@@ -2664,7 +2664,32 @@ function expiredGate() {
 }
 // --- 在庫（買う物があるときは、一番上に買い物リスト） ---
 // 2026-12-01: 期限までに使い切れない食材の黄色い警告は、在庫タブに出す（献立タブから移した）
-const wasteCard = () => (l => { if (!l.length) return ""; const xs = new Set([...expiredList(), ...soonList()].map(s => s.id)), need = l.some(x => xs.has(x.s.id)), can = l.some(wasteHasR); S.wasteL = l;       return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${esc(l.map(x => `${x.s.name} ${x.left}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}）`).join("・"))}</small>${need ? "" : can ? `<small>期限は確認済み。献立で使い切るか選べます</small>` : `<small>献立に使えるレシピがありません。自分で使うか「このまま」で消せます</small>`}</div>${need ? `<button type="button" class="chip" id="wasteExp">期限確認</button>` : `<span class="jbtn">${can ? `<button type="button" class="chip" id="wasteUse">使い切る</button>` : ""}<button type="button" class="chip" id="wasteOk">このまま</button></span>`}</section>`; })(wasteRaw().filter(x => !wasteOkd(x)));
+// 2026-12-01: 期限までに使い切れない食材は、「どの日のどの副菜を、本のどの料理に替えれば使い切れるか」を先に確かめて、確かめられた物だけ出す。
+//   （「使い切る」を押しても組めず、そのまま食べてとしか言えない物まで出していた）。使い道が無い物・少しだけ（30g未満）の物は出さない
+function wasteFixes(l) {
+  const t = today(), used = new Set(S.plans.filter(p => p.date >= t).map(p => p.recipeId)), out = [];
+  const allStock = r => ingsOf(r).every(i => /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), isSeasN(normName(i.name))) || (m => m && hasQty(m))(matchStock(i.name)));
+  for (const x of l) {
+    const g = gramsOf(x.s.name, x.left); if (g != null && g < 30) continue;
+    const rs = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && !restDish(r) && !used.has(r.id) && ingsOf(r).some(i => (matchStock(i.name) || {}).id === x.s.id) && allStock(r)).slice(0, 6);
+    const slots = S.plans.filter(p => p.date >= t && p.date <= x.s.exp && p.status !== "作った" && !isLo(p) && /^(昼|夜)$/.test(p.meal) && (r => r && bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)))(recipeOf(p.recipeId))).sort((a, b) => (a.date + a.meal).localeCompare(b.date + b.meal)).slice(0, 4);
+    let hit = null;
+    for (const p of slots) { for (const r of rs) {
+      const rows = S.plans.filter(q => q.recipeId === p.recipeId && q.date >= p.date && (q.id === p.id || isLo(q)));
+      const trial = S.plans.map(q => rows.includes(q) ? { ...q, recipeId: r.id, title: r.title } : q);
+      if (!wasteRaw(trial).some(y => y.s.id === x.s.id)) { hit = { x, p, r, rows }; break; } } if (hit) break; }
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+const wasteCard = () => (l => { if (!l.length) return ""; const xs = new Set([...expiredList(), ...soonList()].map(s => s.id)), need = l.some(x => xs.has(x.s.id));
+  if (need) return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${esc(l.map(x => `${x.s.name} ${x.left}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}）`).join("・"))}</small></div><button type="button" class="chip" id="wasteExp">期限確認</button></section>`;
+  const key = JSON.stringify([S.plans.map(p => p.id + p.recipeId + p.status).join(), S.stock.map(x => x.id + x.qty).join(), l.map(x => x.s.id + x.left).join()]);
+  if (S.wasteFxKey !== key) { S.wasteFx = wasteFixes(l); S.wasteFxKey = key; }   // 計算は重いので、献立・在庫が変わった時だけ
+  const fx = S.wasteFx; if (!fx.length) return "";
+  return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b>${fx.map((f, i) => `<small>${esc(f.x.s.name)} ${esc(f.x.left)}（${+f.x.s.exp.slice(5, 7)}/${+f.x.s.exp.slice(8)}まで）: ${fmtDay(f.p.date)}${MEAL_LABEL[f.p.meal]}の「${esc(f.p.title)}」を「${esc(f.r.title)}」にすると使い切れます <button type="button" class="chip" data-wfix="${i}">入れ替える</button></small>`).join("")}</div></section>`; })(wasteRaw().filter(x => !wasteOkd(x)));
+document.addEventListener("click", async e => { const b = e.target.closest("[data-wfix]"); if (!b) return; const f = (S.wasteFx || [])[+b.dataset.wfix]; if (!f) return;
+  busy(true, "入れ替えています…"); try { await run("savePlans", f.rows.map(q => { const { _row, ...o } = q; return { ...o, recipeId: f.r.id, title: f.r.title }; })); await load(); draw(); } catch (x) { alert(x.message); } busy(false); });
 function drawStock() {
   const cats = String(S.settings["カテゴリ"] || "冷蔵室,瞬冷凍,野菜室,冷凍庫,コンロ下").split(",").map(s => s.trim()).filter(Boolean);
   const gs = planGroups(), res = reservations(gs), lackSet = new Set(), items = sortAisle(shopItems());
