@@ -997,6 +997,8 @@ async function load() {
   S.job = null; S.jobWait = null; S.jobFail = null; try { localStorage.removeItem("jobFail"); } catch (e) {}
   draw();
 }
+// 2026-12-01: 重い計算（献立を組む）の前に使う。ぐるぐるを画面に出してから計算を始める（出す前に計算が始まると、画面が固まったように見えた）
+const busyPaint = (text, sub) => { busy(true, text, sub); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 60))); };
 const busy = (on, text, sub) => { $("busy").hidden = !on; if (text) $("busyText").textContent = text; $("busy").querySelector("small").textContent = sub || "30秒〜1分ほどかかります"; keepAwake("busy", on); };
 // 画面を消さない（Wake Lock が使えないときは、音なしの小さな動画を流し続ける）
 const awake = new Set(); let wakeLock = null, wakeVid = null;
@@ -1152,6 +1154,36 @@ KATSUO.forEach(n => { ING_SUB[n] = KATSUO.filter(x => x !== n).map(x => ({ use: 
 //   片栗粉 → 強力小麦粉（衣・クッキー）か米粉（とろみ・衣）。薄力粉 → 強力小麦粉（クッキーは少し固めになる）か米粉
 ["片栗粉", "かたくり粉"].forEach(n => { ING_SUB[n] = [{ use: "強力小麦粉", amount: "同量", note: "衣・クッキーならそのまま使える" }, { use: "米粉", amount: "同量", note: "とろみ・衣" }]; });
 ["薄力粉", "薄力小麦粉", "小麦粉"].forEach(n => { ING_SUB[n] = [{ use: "強力小麦粉", amount: "同量", note: "衣・とろみなら問題なし。クッキー・ケーキは少し固めになる" }, { use: "米粉", amount: "同量", note: "衣・とろみ" }]; });
+// 2026-12-01: どちらでもよい物の組（同じ量で代われる物）。在庫にどれかがあれば買わず、買い物リストに2つ以上あれば1つにまとめる。
+//   味や仕上がりが変わる物（ごま油・白みそ・生クリームなど）は入れない
+const subGroup = (names, note) => names.forEach(n => { const cur = ING_SUB[n] || []; names.filter(x => x !== n && !cur.some(c => c.use === x)).forEach(x => cur.push({ use: x, amount: "同量", note: note || "" })); ING_SUB[n] = cur; });
+subGroup(["醤油", "しょうゆ", "濃口醤油", "濃口しょうゆ", "こいくち醤油", "こいくちしょうゆ"]);
+subGroup(["酒", "料理酒", "日本酒", "清酒"]);
+subGroup(["みりん", "本みりん"]);
+subGroup(["砂糖", "上白糖", "きび砂糖", "三温糖", "粗糖", "グラニュー糖"], "甘さ・色が少し違う");
+subGroup(["塩", "食塩", "粗塩", "あら塩", "天然塩"]);
+subGroup(["こしょう", "胡椒", "黒こしょう", "黒胡椒", "粗びき黒こしょう", "あらびき黒こしょう", "粗挽き黒胡椒", "粗びきこしょう", "ブラックペッパー", "白こしょう", "ホワイトペッパー"]);
+subGroup(["サラダ油", "キャノーラ油", "米油", "油", "植物油", "揚げ油", "太白ごま油", "菜種油"]);
+subGroup(["オリーブ油", "オリーブオイル", "エクストラバージンオリーブオイル", "EXVオリーブオイル"]);
+["オリーブ油", "オリーブオイル", "エクストラバージンオリーブオイル"].forEach(n => ING_SUB[n].push({ use: "サラダ油", amount: "同量", note: "オリーブの香りは出ない" }));
+subGroup(["酢", "米酢", "穀物酢", "リンゴ酢", "りんご酢"], "香りが少し違う");
+subGroup(["みそ", "味噌", "合わせみそ", "合わせ味噌", "米みそ"]);
+subGroup(["鶏ガラ顆粒", "顆粒鶏がらだし", "鶏ガラスープの素", "鶏がらスープの素", "鶏がらスープのもと", "中華スープの素", "中華スープのもと", "顆粒中華だし", "中華だし"]);
+subGroup(["コンソメ顆粒", "顆粒コンソメ", "顆粒ブイヨン", "洋風スープの素", "コンソメ"]);
+subGroup(["和風だし顆粒", "顆粒和風だし", "だしの素", "顆粒だし", "ほんだし"]);
+subGroup(["小ねぎ", "万能ねぎ", "細ねぎ", "青ねぎ"]);
+subGroup(["豆腐", "木綿豆腐", "もめん豆腐", "絹ごし豆腐"], "食感が少し違う");
+subGroup(["とろけるチーズ", "ピザ用チーズ", "ミックスチーズ", "シュレッドチーズ"]);
+subGroup(["粉チーズ", "パルメザンチーズ"]);
+subGroup(["レモン汁", "レモン果汁"]);
+subGroup(["ケチャップ", "トマトケチャップ"]);
+subGroup(["トマト缶", "カットトマト缶", "ホールトマト缶", "トマト水煮缶", "トマト水煮"]);
+subGroup(["赤とうがらし", "赤唐辛子", "鷹の爪", "赤とうがらしの小口切り", "輪切り唐辛子"]);
+subGroup(["一味唐辛子", "一味とうがらし", "粉とうがらし"]);
+subGroup(["練りがらし", "ねりがらし", "からし", "練り辛子"]);
+subGroup(["豚こま切れ肉", "豚こま肉", "豚こま", "豚切り落とし肉", "豚切り落とし"]);
+subGroup(["ウスターソース", "中濃ソース", "とんかつソース"], "甘さ・とろみが少し違う");
+subGroup(["ポン酢しょうゆ", "ポン酢"]);
 ING_SUB["乾燥わかめ"] = [{ use: "カットわかめ", amount: "同量", note: "" }]; ING_SUB["カットわかめ"] = [{ use: "乾燥わかめ", amount: "同量", note: "" }];
 // 買い物リストでの名前・量: ごまは白黒まとめて1行、わかめは乾燥わかめの量に直す（戻したもの8g＝乾燥1g）
 const shopCanon = (name, buy) => {
@@ -3195,15 +3227,17 @@ function openNoBuy(items) {
   $("nbNo").onclick = closeSheet;
   $("nbGo").onclick = async () => {
     const ng = sel().map(i => normName(i.name)); if (!ng.length) return;
+    await busyPaint("売ってない物を除いて、献立を組み直しています…", "30秒ほどかかることがあります");
     const v = JSON.stringify([...nbList().filter(x => !ng.includes(x.n)), ...ng.map(n => ({ n, d: today() }))]); S.settings["買えない物"] = v;
-    try { await run("saveSetting", "買えない物", v); } catch (e) { alert(e.message); return; }
+    try { await run("saveSetting", "買えない物", v); } catch (e) { busy(false); alert(e.message); return; }
     // 組み直す枠: その物を使う、まだ作っていない食事（食事ごと全部）と、その料理を食べる作り置きの食事
     const fut = S.plans.filter(p => notYet(p) && p.date >= today() && !isOut(p)), slots = new Set();
     fut.filter(p => usesNb(recipeOf(p.recipeId), ng)).forEach(p => { slots.add(p.date + "|" + p.meal); fut.filter(q => q.recipeId === p.recipeId && isLo(q) && q.date >= p.date).forEach(q => slots.add(q.date + "|" + q.meal)); });
     closeSheet();
-    if (!slots.size) { toast("この物を使う、これからの料理はありません"); draw(); return; }
+    if (!slots.size) { busy(false); toast("この物を使う、これからの料理はありません"); draw(); return; }
     const ids = fut.filter(p => slots.has(p.date + "|" + p.meal)).map(p => p.id);
     await ruleRedo([...slots].filter(k => !k.endsWith("|" + SIKOMI)), ids, { mode: "fix", after: "stock", nb: ng }, {});
+    busy(false);
   };
 }
 // 好み・予算: 設定タブに書き、AIに頼むたびに読み込む
@@ -5009,7 +5043,7 @@ async function startWeek(wish, fixText, opts) {
   const slotTypesNew = Object.fromEntries(sl.list.filter(x => x.st !== "skip" || !S.plans.some(p => p.date === x.d && p.meal === x.m && p.status !== "作った")).map(x => [x.d + "|" + x.m, x.st]));
   // 2026-11-30: 献立はAIを使わず、決まりとタグでその場で組む（AIで考える仕組みはやめた）。fixText は「変えてほしいこと」（食材・料理の言葉を優先する）
   const meta = { mode: "week", wish: wish || "", slotTypes: slotTypesNew, removeIds, slotKeys: [...keys], outKeys: tg.filter(x => x.st === "out").map(x => x.d + "|" + x.m), clearKeys, mustUse: opts.mustUse || [], retried: true, rule: true, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: "" } };
-  busy(true, "献立を組んでいます…", "数秒で終わります");
+  await busyPaint("献立を組んでいます…", "30秒ほどかかることがあります");
   let res; try { res = rulePlanU(tg, keepPlans, { wish: [wish, fixText].filter(Boolean).join("、"), mustUse: opts.mustUse || [], seed: opts.seed || "", avoid: opts.avoid || [], ...(opts.cw ? { cw: opts.cw, cheap: !!opts.cheap } : {}) }); } catch (e) { busy(false); alert("献立を組めませんでした: " + e.message); return; }
   busy(false); if (!res.meals.length) { alert("組める料理が見つかりませんでした"); return; }
   S.draft = null; await applyAi(res, meta, "", "r" + Date.now());
@@ -5056,7 +5090,7 @@ async function ruleRedo(slotKeys, removeIds, meta, opt) {
     const st = st0[k] && st0[k] !== "skip" ? st0[k] : l.length && l.every(isLo) ? "lo" : m === "朝" ? "easy" : "new"; return { d, m, st }; }).filter(x => x.m !== SIKOMI);
   if (!tg.length) { alert("組み直す枠がありません"); return; }
   const keepPlans = S.plans.filter(p => !removeIds.includes(p.id));
-  busy(true, "献立を組み直しています…", "数秒で終わります");
+  await busyPaint("献立を組み直しています…", "30秒ほどかかることがあります");
   let res; try { res = rulePlanU(tg, keepPlans, opt || {}); } catch (e) { busy(false); alert("組み直せませんでした: " + e.message); return; }
   busy(false); if (!res.meals.length) { alert("組める料理が見つかりませんでした"); return; }
   S.draft = null; await applyAi(res, { ...meta, removeIds, slotKeys, retried: true, rule: true, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: "" } }, "", "r" + Date.now());
