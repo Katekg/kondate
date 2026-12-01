@@ -4911,9 +4911,17 @@ function rulePlan(tg, keepPlans, opt) {
     let left = q && have && have.u === q.u ? sv * have.n / q.n : sv;
     left -= keepPlans.filter(p => p.recipeId === r.id && p.date >= t0 && p.status !== "作った" && isLo(p)).reduce((t, p) => t + (+p.people || 2), 0);
     for (const y of slots.filter(y => y.m === "夜" && y.d <= (mo.s.exp || "9999-12-31"))) {
-      if (left < 1.5) break; const at = meals.filter(z => z.date === y.d && z.meal === "夜"); if (!at.length || at.some(z => z.recipe_id === r.id) || at.length >= 4) continue;
+      if (left < 1.5) break; let at = meals.filter(z => z.date === y.d && z.meal === "夜"); if (!at.length || at.some(z => z.recipe_id === r.id)) continue;
       if (meals.some(z => z.date === shiftDay(y.d, -1) && z.meal === "夜" && z.recipe_id === r.id)) continue;   // 同じ漬物は1日おきに
+      // 2026-12-01: その夜に漬物の副菜（キャベツの浅漬け など）を作る予定なら、作ってある漬物に置きかえる（漬物が2つ並んでいた）。
+      //   その副菜を次の日に作り置きで食べる分も外し、そこにも作ってある漬物を付ける（量が足りる分だけ）
+      const dup = at.find(z => !z.leftover && z.recipe_id !== r.id && /漬|ピクルス|なます/.test(z.dish) && !["主菜", "主食"].includes((info.get(z.recipe_id) || {}).kind));
+      const loDays = [], dupLo = dup ? meals.filter(z => z.recipe_id === dup.recipe_id && z.leftover && z.date > y.d && z.date <= shiftDay(y.d, 2)) : [];
+      if (dup && left < 2 * (1 + dupLo.length) - 0.5) continue;   // 作り置きで食べる分まで足りないときは、置きかえない（副菜が無い昼ができる）
+      if (dup) { for (let i = meals.length - 1; i >= 0; i--) { const z = meals[i]; if (z === dup) meals.splice(i, 1); else if (dupLo.includes(z)) { loDays.push([z.date, z.meal]); meals.splice(i, 1); } } at = meals.filter(z => z.date === y.d && z.meal === "夜"); }
+      if (at.length >= 4) continue;
       push(y.d, "夜", r, true, 0); left -= 2; madeUsed.add(r.id);
+      loDays.forEach(([d2, m2]) => { if (left >= 1.5) { push(d2, m2, r, true, 0); left -= 2; } });
     }
   });
   // 仕込み（週1回まで）: 週の終わりに残る見込みの野菜（白菜・大根・キャベツなど、在庫の分）があれば、それを使う本の漬物（一晩以上おく物）を夜ごはんの日に仕込み、
