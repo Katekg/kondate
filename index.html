@@ -18,6 +18,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { overflow-x: hidden; max-width: 100%; }
+@supports (overflow-x: clip) { html, body { overflow-x: clip; } }   /* 2026-12-01: hidden だと在庫タブの上の帯が上に残らない（sticky が効かない）ので、使える端末では clip */
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif; font-size: 15px; line-height: 1.6; }
 main { padding: 12px 14px 96px; max-width: 40rem; margin: 0 auto; display: grid; gap: 12px; }
 /* 上の「帯」: 画面の一番上に、ページと同じ色の不透明な帯を固定する。iPhoneは、上に固定の帯があるとその色をそのまま出し、無いとグラデーションのもやをかける（作品鑑賞帳と同じ対策） */
@@ -725,6 +726,12 @@ main.fill .daycard .mcards { justify-content: space-evenly; }
 /* 2026-12-01: 在庫タブの上のボタン（食費・ルール・確認・追加）が2行に折れないように */
 .h2row h2 { white-space: nowrap; }
 .h2row .btns .btn { white-space: nowrap; padding-left: 9px; padding-right: 9px; }
+.stkTop { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 18; background: var(--bg); margin: -12px -14px 0; padding: 8px 14px 8px; display: grid; gap: 8px; box-shadow: 0 6px 8px -8px rgba(0, 0, 0, .25); }
+.stkTop .h2row { margin: 0; }
+.stkSub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.stkSub button { border: 0; background: transparent; border-radius: 999px; padding: 7px 2px; font: inherit; font-size: .8rem; font-weight: 700; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.stkSub button[aria-current] { background: var(--accent); color: #fff; }
+.stkSub .sn { font-size: .68rem; font-weight: 400; margin-left: 3px; opacity: .85; }
 #flList li { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 #flList .nmt { flex: 1; min-width: 0; font-weight: 700; }
 #flList .nmt small { display: block; font-weight: 400; font-size: .74rem; color: var(--muted); }
@@ -2500,16 +2507,19 @@ function drawStock() {
   // 2026-11-27: 今週使う在庫も、残る食材と同じくカテゴリ別・色の順に並べる
   const byCatUse = list => [...cats, "その他"].map(c => { const l = list.filter(s => (cats.includes(s.cat) ? s.cat : "その他") === c).sort((a, b) => (hueKey(a.name) - hueKey(b.name)) || a.name.localeCompare(b.name, "ja")), h = l.map(s => tile(s, true)).join("");
     return h ? `<div class="cathead"><h3>${esc(c)}（${l.length}）</h3></div><ul class="tiles">${h}</ul>` : ""; }).join("");
-  $("app").innerHTML = `<div class="h2row"><h2>在庫</h2><div class="btns"><button class="btn ghost" id="foodBtn">💴 食費</button><button class="btn ghost" id="ruleBtn">📜 ルール</button><button class="btn ghost" id="ckBtn">📋 確認</button><button class="btn" id="addBtn">＋ 追加</button></div></div>
+  // 2026-12-01: 上の帯（食費・ルール・確認・追加）と、買い物リスト・今週使う在庫・残る食材の切り替えタブは、スクロールしても上に残す
+  const sub = S.stockSub || (items.length ? "buy" : "use");
+  const SUBS = [["buy", `🛒 買い物${items.length ? `<span class="sn">${items.length}</span>` : ""}`], ["use", `📌 今週使う<span class="sn">${used.length}</span>`], ["rest", `🧺 残る<span class="sn">${restList.length}</span>`]];
+  $("app").innerHTML = `<div class="stkTop"><div class="h2row"><h2>在庫</h2><div class="btns"><button class="btn ghost" id="foodBtn">💴 食費</button><button class="btn ghost" id="ruleBtn">📜 ルール</button><button class="btn ghost" id="ckBtn">📋 確認</button><button class="btn" id="addBtn">＋ 追加</button></div></div><div class="stkSub">${SUBS.map(([k, l]) => `<button type="button" data-sub="${k}" ${k === sub ? "aria-current" : ""}>${l}</button>`).join("")}</div></div>
     ${expiredCard()}
-    ${items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${esc(i.name)}<small>${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span>` : ""}買う: ${esc(buyText(i))}${shortText(i) ? (/（1つ買う）$/.test(shortText(i)) ? `（${esc(shortText(i).replace(/（1つ買う）$/, ""))} 使う）` : `（足りない分 ${esc(shortText(i))}）`) : ""}・${(q => q ? `在庫: ${esc(q)}` : "在庫なし")(shopStockQ(i))}</small></button><button type="button" class="chip sbsub" data-i="${n}">代用</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : ""}
-    ${(() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })()}
-    <section class="card"><div class="secthead"><h3>📌 今週使う在庫（${used.length}品）</h3>${period ? `<small>${period}</small>` : ""}</div>
+    ${sub === "buy" ? (items.length ? items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${esc(i.name)}<small>${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span>` : ""}買う: ${esc(buyText(i))}${shortText(i) ? (/（1つ買う）$/.test(shortText(i)) ? `（${esc(shortText(i).replace(/（1つ買う）$/, ""))} 使う）` : `（足りない分 ${esc(shortText(i))}）`) : ""}・${(q => q ? `在庫: ${esc(q)}` : "在庫なし")(shopStockQ(i))}</small></button><button type="button" class="chip sbsub" data-i="${n}">代用</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : "" : `<section class="card"><p class="note">買う物はありません</p></section>`) + (() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })() : ""}
+    ${sub === "use" ? `    <section class="card"><div class="secthead"><h3>📌 今週使う在庫（${used.length}品）</h3>${period ? `<small>${period}</small>` : ""}</div>
       ${used.length ? byCatUse(used) : `<p class="note">献立で使う在庫はありません</p>`}
       ${missing.length ? `<p class="note red">在庫に無い材料: ${esc(missing.join("、"))}</p>` : ""}
       <p class="note">タイルをタップすると、使う量の確認と、量の修正ができます。</p>
-      ${gs.length ? (lackSet.size ? `<div class="fixbox ng"><b>このままだと献立に足りない材料があります: ${esc([...lackSet].join("、"))}</b></div>` : `<div class="fixbox okk"><b>今の在庫で、予定の献立は全部作れます</b></div>`) : ""}</section>
-    <section class="card${sorting ? " sorting" : ""}" id="restSec"><div class="secthead"><h3>🧺 残る食材（${restList.length}品）</h3><span class="row" style="gap:6px;flex:none"><button class="chip" id="vegSet">📏 単位・買う単位</button><button class="chip" id="catEdit">✎ カテゴリ</button></span></div><p class="note">今週の献立で使ったあとに残る物です。今週使わない物は今ある量、今週使う物は使ったあとに残る量（「今週使った残り」）を出します。使い切る物は出ません。カテゴリの中は色の順に並びます。タイルを長押しすると、ほかのカテゴリへ移せます。</p>${byCat(restList) || `<p class="note">ありません</p>`}</section>${(us => us.length ? `<section class="card"><h3>🔄 自分で決めた代用（${us.length}）</h3><p class="note">買い物リストの「代用」で決めた物です。レシピのこの材料は、在庫の物を代わりに使います。</p><ul class="list">${us.map(([k, u]) => `<li><span class="nm">${esc(k)} → <b>${esc(u.use)}</b><small>${u.ru && u.su ? `${esc(u.rn)}${esc(u.ru)}＝${esc(u.sn)}${esc(u.su)}` : "同量"}</small></span><button class="chip" data-usdel="${esc(k)}">やめる</button></li>`).join("")}</ul></section>` : "")(Object.entries(userSubs()).filter(([, u]) => u && u.use))}`;
+      ${gs.length ? (lackSet.size ? `<div class="fixbox ng"><b>このままだと献立に足りない材料があります: ${esc([...lackSet].join("、"))}</b></div>` : `<div class="fixbox okk"><b>今の在庫で、予定の献立は全部作れます</b></div>`) : ""}</section>` : ""}
+    ${sub === "rest" ? `<section class="card${sorting ? " sorting" : ""}" id="restSec"><div class="secthead"><h3>🧺 残る食材（${restList.length}品）</h3><span class="row" style="gap:6px;flex:none"><button class="chip" id="vegSet">📏 単位・買う単位</button><button class="chip" id="catEdit">✎ カテゴリ</button></span></div><p class="note">今週の献立で使ったあとに残る物です。今週使わない物は今ある量、今週使う物は使ったあとに残る量（「今週使った残り」）を出します。使い切る物は出ません。カテゴリの中は色の順に並びます。タイルを長押しすると、ほかのカテゴリへ移せます。</p>${byCat(restList) || `<p class="note">ありません</p>`}</section>${(us => us.length ? `<section class="card"><h3>🔄 自分で決めた代用（${us.length}）</h3><p class="note">買い物リストの「代用」で決めた物です。レシピのこの材料は、在庫の物を代わりに使います。</p><ul class="list">${us.map(([k, u]) => `<li><span class="nm">${esc(k)} → <b>${esc(u.use)}</b><small>${u.ru && u.su ? `${esc(u.rn)}${esc(u.ru)}＝${esc(u.sn)}${esc(u.su)}` : "同量"}</small></span><button class="chip" data-usdel="${esc(k)}">やめる</button></li>`).join("")}</ul></section>` : "")(Object.entries(userSubs()).filter(([, u]) => u && u.use))}` : ""}`;
+  $("app").querySelectorAll(".stkSub button").forEach(b => b.onclick = () => { S.stockSub = b.dataset.sub; S.stockSort = false; drawStock(); window.scrollTo(0, 0); });
   $("app").querySelectorAll(".tilebtn").forEach(b => b.onclick = () => { if (S.stockSort || S.lpFired) { S.lpFired = false; return; } openStockItem(b.dataset.id); });
   expiredBind($("app"), () => drawStock());
   $("foodBtn").onclick = openFoodLog;
@@ -5365,11 +5375,11 @@ async function commitDraft(D, tab) {
     { const ks = new Set(D.meals.map(x => x.date + "|" + x.meal)), ent = Object.keys(whoMap()).filter(k => ks.has(k.split("|").slice(0, 2).join("|"))).map(k => [k, 0]).concat(D.meals.filter(x => x.who).map(x => [x.date + "|" + x.meal + "|" + x.dish, x.who])); if (ent.length) await saveWho(ent); }
     S.draft = null; keepDraft(); S.tmpRecipes = []; S.slotSel = null; S.wizForce = false; S.wizOpen = ""; await load();
     busy(false);
-    if (tab) { S.tab = tab; draw(); window.scrollTo(0, 0); }
+    if (tab) { if (tab === "stock") S.stockSub = "buy"; S.tab = tab; draw(); window.scrollTo(0, 0); }
     else {
       // 買い物リストのある在庫タブへ（案の画面から決めた時）
+      if (items.length) S.stockSub = "buy";
       S.tab = items.length ? "stock" : "menu"; draw(); window.scrollTo(0, 0);
-      if (items.length) setTimeout(() => { const el = $("sbList"); if (el) el.closest("section").scrollIntoView({ block: "start" }); }, 100);
     }
     // 予算・栄養で届かなかった所だけ、短く知らせる
     const warn = String(D.note || "").match(/予算をこえています。|栄養が目標に届かない日があります: [^。]*。/g);
