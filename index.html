@@ -701,6 +701,15 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .daycard .mcard, .daycard .mcard.empty, .daycard .mcard.done, .daycard .mcard.hasph { background: transparent; background-image: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; gap: 4px 6px; }
 /* 2026-12-01: 朝ごはん・昼ごはんなどの見出しは、料理の枠の中の一番上に（枠の外に出ていた）。印の列は、見出しの高さの分だけ下げて料理の行にそろえる */
 .daycard { --dhd: 1.75rem; --rh: 1.55rem; }
+/* 2026-12-01: 外食の食事は、日の画面で一目でわかるように枠に色を付ける */
+.daycard .mcard.out .dbox { background: color-mix(in srgb, var(--alert-fill) 60%, var(--surface)); border-color: color-mix(in srgb, var(--alert) 35%, var(--line)); }
+.daycard .dbox .dt.dout { font-weight: 800; }
+.daycard .dbox .dt.dout .tag { font-weight: 400; font-size: .68rem; vertical-align: middle; }
+/* 在庫タブ: 左右のスワイプで切り替えたとき、中身を横から入れる */
+@keyframes stkInL { from { transform: translateX(28px); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes stkInR { from { transform: translateX(-28px); opacity: .3; } to { transform: none; opacity: 1; } }
+#app.stkInL > :not(.stkTop) { animation: stkInL .18s ease-out; }
+#app.stkInR > :not(.stkTop) { animation: stkInR .18s ease-out; }
 /* 2026-12-01: 1画面に収まらない日（おやつがある日・黄色い警告がある日など）は、段階的に詰めて1画面に収める（fitDay） */
 #app.cmp1 .daycard .mcards { justify-content: flex-start; gap: 6px; }
 #app.cmp1 .daycard { --dhd: 1.5rem; }
@@ -1631,6 +1640,19 @@ const fixRotate = () => { if (Math.abs(innerWidth - lastW) < 40) return; lastW =
   if (CK && !$("cook").hidden) { if (CK.phase === "cook" && CK.steps.length) drawCook(); } else if ($("sheet").hidden) draw();
 }, 300); };
 addEventListener("orientationchange", fixRotate); addEventListener("resize", fixRotate);
+// 2026-12-01: 在庫タブ: 左右のスワイプで「買い物・今週使う・残る」を切り替える（タイルを長押しで動かしている時・入力中は切り替えない）
+{ let sw = null; const SUBK = ["buy", "use", "rest"];
+  document.addEventListener("touchstart", e => { sw = S.tab === "stock" && $("sheet").hidden && e.touches.length === 1 && !e.target.closest("input, textarea, select, .stkTop") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+  document.addEventListener("touchend", e => {
+    if (!sw || S.tab !== "stock" || $("dropZones")) { sw = null; return; }
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; sw = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    const cur = document.querySelector(".stkSub [aria-current]"), i = SUBK.indexOf(cur ? cur.dataset.sub : "buy"), j = i + (dx < 0 ? 1 : -1);
+    if (j < 0 || j >= SUBK.length) return;
+    S.stockSub = SUBK[j]; S.stockSort = false; drawStock(); window.scrollTo(0, 0);
+    const app = $("app"); app.classList.remove("stkInL", "stkInR"); void app.offsetWidth; app.classList.add(dx < 0 ? "stkInL" : "stkInR"); setTimeout(() => app.classList.remove("stkInL", "stkInR"), 250);
+  }, { passive: true });
+}
 // 献立タブ: 横スワイプで前後の日へ（指についてカードが動き、離すと次の日のカードが滑りこむ）。日の画面は縦に動かないように固定
 let swipe0 = null;
 document.addEventListener("touchstart", e => { swipe0 = S.tab === "menu" && !S.draft && $("sheet").hidden && $("cook").hidden && e.touches.length === 1 && !e.target.closest("input, textarea, select, .slotgrid") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null, el: document.querySelector("#app .daycard") } : null; }, { passive: true });
@@ -1739,7 +1761,7 @@ const pmk = (p, i) => `<i class="pm">${pmt(p, i)}</i>`;
 function mealRowsHtml(uniq, sik) {
   const mk = p => { const a = pmt(p, 1), b = pmt(p, 2); return { a, b, k: a + "|" + b, h: a === b ? `<i class="pm both">${a}</i>` : `<i class="pm">${a}</i><i class="pm">${b}</i>` }; };
   const ord = { "🍳": 0, "🍱": 1, "❄️": 2, "❌": 3, "": 4 }, o = c => ord[c] ?? 5;
-  const rows = uniq.map((p, i) => ({ i, m: mk(p), t: `<span class="dt">${esc(p.title)}${isOut(p) ? ` <span class="tag">食後に内容を入力</span>` : ""}</span>` }))
+  const rows = uniq.map((p, i) => ({ i, m: mk(p), t: isOut(p) ? `<span class="dt dout">🍽 外食 <span class="tag">食後に内容を入力</span></span>` : `<span class="dt">${esc(p.title)}</span>` }))
     .concat(sik.map((p, i) => ({ i: 1000 + i, m: { a: "🍳", b: "🍳", k: "🍳|🍳", h: `<i class="pm both">🍳</i>` }, t: `<span class="dt mcsik">🥒 ＋仕込み: ${esc(p.title)}${p.status === "作った" ? ` <span class="tag">済</span>` : ""}</span>` })))
     .sort((x, y) => o(x.m.a) - o(y.m.a) || o(x.m.b) - o(y.m.b) || x.i - y.i);
   const gs = []; rows.forEach(r => { const g = gs[gs.length - 1]; if (g && g.k === r.m.k) g.n++; else gs.push({ k: r.m.k, h: r.m.h, n: 1 }); });
@@ -1857,7 +1879,7 @@ function drawMenu() {
         const sik = m === "夜" ? uniqPlans(ps.filter(isSik)) : [];
         const lk = uniq.some(p => { const g = gs.find(x => x.ids.includes(p.id)); return g && lacksOf(g).length; }), done = list.length && list.every(p => p.status === "作った");
         const ph = photoOf(S.day, m), kcOf = i => m === SIKOMI ? 0 : uniq.filter(p => eatsDish(p, i)).reduce((s, p) => s + (isOut(p) ? OUT_EST[m].kcal : +(recipeOf(p.recipeId) || {}).kcal || 0), 0), kc = Math.max(kcOf(1), kcOf(2));
-        return `<button class="mcard s-${m}${list.length ? "" : " empty"}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="mcbody mc2">${(R => `${R.pm}<span class="dbox"><span class="slcol dhd"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span>${R.dt || `<span class="mcempty">まだ空き</span>`}`)(mealRowsHtml(uniq, sik))}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
+        return `<button class="mcard s-${m}${list.length ? "" : " empty"}${list.length && list.every(isOut) ? " out" : ""}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="mcbody mc2">${(R => `${R.pm}<span class="dbox"><span class="slcol dhd"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span>${R.dt || `<span class="mcempty">まだ空き</span>`}`)(mealRowsHtml(uniq, sik))}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
       }).join("")}</div>
 </section>`;
   bindHead();
