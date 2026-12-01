@@ -1140,7 +1140,7 @@ const normName = t => { const b0 = String(t || "").replace(/^〔[^〕]*〕/, "")
 Object.assign(ING_SAME, { "あら塩": "塩", "あらじお": "塩", "天然塩": "塩", "食塩": "塩", "塩少々": "塩" });
 // 2026-11-30: こしょうの書き方のゆれ（カタカナ・漢字・粗挽き）も、同じ物にする
 Object.assign(ING_SAME, { "コショウ": "ブラックペッパー", "胡椒": "ブラックペッパー", "黒胡椒": "ブラックペッパー", "黒コショウ": "ブラックペッパー", "粗びきこしょう": "ブラックペッパー", "粗びきコショウ": "ブラックペッパー", "粗びき黒こしょう": "ブラックペッパー", "粗びき黒コショウ": "ブラックペッパー", "粗挽き黒こしょう": "ブラックペッパー", "粗挽きこしょう": "ブラックペッパー", "あらびき黒コショウ": "ブラックペッパー" });
-const ING_SUB = {"グラニュー糖": [{"use": "砂糖", "amount": "同量", "note": ""}], "生鮭": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "塩鮭": [{"use": "秋鮭切り身", "amount": "同量", "note": "塩を少し足す"}], "ピザ用チーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "ミックスチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "固形ビーフブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形チキンブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "チキンブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形ブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "ブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形コンソメ": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形スープの素": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "だし": [{"use": "和風だし顆粒", "amount": "だし1カップ＝水1カップ＋顆粒小さじ1/2", "note": ""}], "めんつゆ": [{"use": "醤油・みりん・和風だし顆粒", "amount": "めんつゆ(2倍)大さじ2＝醤油大さじ1＋みりん大さじ1＋顆粒少量＋水大さじ1", "note": ""}], "豆板醤": [{"use": "コチュジャン", "amount": "同量", "note": "甘みが出るので砂糖を少し減らす"}, {"use": "ラー油", "amount": "小さじ1/2程度", "note": "辛みだけ足す"}], "甜麺醤": [{"use": "味噌", "amount": "同量＋砂糖小さじ1", "note": ""}], "豆豉": [{"use": "味噌", "amount": "半量", "note": ""}], "豆豉醤": [{"use": "味噌", "amount": "半量", "note": ""}], "コチュジャン": [{"use": "味噌", "amount": "同量＋砂糖少量＋ラー油数滴", "note": ""}], "粉とうがらし": [{"use": "ラー油", "amount": "少量", "note": ""}, {"use": "パプリカ粉末", "amount": "同量", "note": "辛みは出ない。色づけ"}], "一味とうがらし": [{"use": "ラー油", "amount": "数滴", "note": ""}], "七味とうがらし": [{"use": "ラー油", "amount": "数滴", "note": ""}], "赤とうがらし": [{"use": "ラー油", "amount": "数滴", "note": "仕上げに"}], "チリパウダー": [{"use": "パプリカ粉末", "amount": "同量", "note": "辛みが欲しければラー油を足す"}], "チリペッパー": [{"use": "ラー油", "amount": "少量", "note": ""}], "ナツメグ": [{"use": "オールスパイス", "amount": "同量", "note": ""}], "クローブ": [{"use": "オールスパイス", "amount": "同量", "note": ""}], "シナモンスティック": [{"use": "オールスパイス", "amount": "少量", "note": ""}], "ガラムマサラ": [{"use": "カレー粉", "amount": "同量", "note": ""}], "クミン": [{"use": "カレー粉", "amount": "同量", "note": ""}], "クミンシード": [{"use": "カレー粉", "amount": "同量", "note": ""}], "コリアンダー": [{"use": "カレー粉", "amount": "同量", "note": ""}], "タイム": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "オレガノ": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "ローズマリー": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "ハーブ": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "粉ざんしょう": [{"use": "ブラックペッパー", "amount": "少量", "note": ""}], "花椒": [{"use": "ブラックペッパー", "amount": "少量", "note": ""}], "白こしょう": [{"use": "ブラックペッパー", "amount": "同量", "note": ""}], "粒入りマスタード": [{"use": "からし", "amount": "1/3量＋マヨネーズ少量", "note": ""}], "マスタード": [{"use": "からし", "amount": "1/3量", "note": ""}], "オイスターソース": [{"use": "醤油・砂糖", "amount": "オイスター大さじ1＝醤油大さじ1/2＋砂糖小さじ1/2", "note": ""}, {"use": "ウスターソース", "amount": "同量", "note": "洋風寄りになる"}], "中濃ソース": [{"use": "ウスターソース", "amount": "同量＋ケチャップ少量", "note": ""}], "とんかつソース": [{"use": "ウスターソース", "amount": "同量＋ケチャップ少量", "note": ""}], "ソース": [{"use": "ウスターソース", "amount": "同量", "note": ""}], "焼き肉のたれ": [{"use": "醤油・砂糖・みりん", "amount": "醤油2：砂糖1：みりん1＋にんにく", "note": ""}], "ポン酢しょうゆ": [{"use": "醤油・米酢", "amount": "醤油1：酢1", "note": ""}], "レモン果汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}, {"use": "リンゴ酢", "amount": "同量", "note": ""}], "レモン汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}], "ゆず果汁": [{"use": "リンゴ酢", "amount": "同量", "note": ""}, {"use": "ゆず胡椒", "amount": "少量", "note": ""}], "レモンの搾り汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}], "ライム果汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}], "黒酢": [{"use": "米酢", "amount": "同量", "note": ""}], "白ワインビネガー": [{"use": "リンゴ酢", "amount": "同量", "note": ""}], "ワインビネガー": [{"use": "リンゴ酢", "amount": "同量", "note": ""}], "赤ワインビネガー": [{"use": "リンゴ酢", "amount": "同量", "note": ""}], "バルサミコ酢": [{"use": "リンゴ酢", "amount": "同量＋砂糖少量", "note": ""}], "白ワイン": [{"use": "酒", "amount": "同量", "note": ""}], "赤ワイン": [{"use": "酒", "amount": "同量", "note": ""}], "紹興酒": [{"use": "酒", "amount": "同量", "note": ""}], "ビール": [{"use": "酒", "amount": "半量＋水", "note": ""}], "黒砂糖": [{"use": "砂糖", "amount": "同量", "note": ""}], "生クリーム": [{"use": "牛乳", "amount": "同量＋バター少量", "note": ""}], "プレーンヨーグルト": [{"use": "牛乳", "amount": "", "note": "風味は変わる"}], "スライスチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "プロセスチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "パルメザンチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "粉チーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "カテージチーズ": [{"use": "とろけるチーズ", "amount": "少なめ", "note": ""}], "パン粉": [{"use": "食パン", "amount": "1枚でパン粉約1カップ（すりおろす）", "note": ""}], "生パン粉": [{"use": "食パン", "amount": "1枚でパン粉約1カップ（すりおろす）", "note": ""}], "かたくり粉": [{"use": "米粉", "amount": "同量", "note": "とろみ・衣"}, {"use": "強力小麦粉", "amount": "同量", "note": "衣"}], "小ねぎ": [{"use": "長ねぎ（青い部分）", "amount": "同量", "note": ""}], "わけぎ": [{"use": "長ねぎ（青い部分）", "amount": "同量", "note": ""}], "小ねぎの小口切り": [{"use": "長ねぎ（青い部分）", "amount": "同量", "note": ""}], "鶏もも肉": [{"use": "鶏むね肉", "amount": "同量", "note": "焼きすぎない"}], "鶏ささ身": [{"use": "鶏むね肉", "amount": "同量", "note": ""}], "豚薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚もも薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚ロース薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚肩ロース薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚バラ薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛こま切れ肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛もも薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛切り落とし肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛もも切り落とし肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "甘塩ザケ": [{"use": "秋鮭切り身", "amount": "同量", "note": "塩を少し足す"}], "カジキ": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "生ダラ": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "ブリ": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "白菜の軸": [{"use": "白菜", "amount": "同量", "note": ""}], "大豆もやし": [{"use": "もやし", "amount": "同量", "note": ""}], "紫玉ねぎ": [{"use": "玉ねぎ", "amount": "同量", "note": "水にさらす"}], "小玉ねぎ": [{"use": "玉ねぎ", "amount": "", "note": ""}], "おろし玉ねぎ": [{"use": "玉ねぎ", "amount": "", "note": ""}], "調味酢": [{"use": "米酢・砂糖・塩", "amount": "調味酢大さじ1＝米酢大さじ1＋砂糖小さじ1＋塩少量", "note": ""}], "市販の調味酢": [{"use": "米酢・砂糖・塩", "amount": "調味酢大さじ1＝米酢大さじ1＋砂糖小さじ1＋塩少量", "note": ""}], "すし酢": [{"use": "米酢・砂糖・塩", "amount": "すし酢大さじ1＝米酢大さじ1＋砂糖小さじ1＋塩少量", "note": ""}], "ごま油": [{"use": "キャノーラ油", "amount": "同量", "note": "ごまの香りは出ない"}], "オリーブ油": [{"use": "キャノーラ油", "amount": "同量", "note": "オリーブの香りは出ない"}], "エキストラバージンオリーブ油": [{"use": "キャノーラ油", "amount": "同量", "note": "オリーブの香りは出ない"}], "梅酢": [{"use": "米酢・塩", "amount": "梅酢大さじ1＝米酢大さじ1＋塩少量", "note": ""}], "ペッパーソース": [{"use": "ラー油", "amount": "数滴", "note": ""}], "タバスコ": [{"use": "ラー油", "amount": "数滴", "note": ""}], "うま味調味料": [{"use": "味の素", "amount": "同量", "note": ""}], "小麦粉": [{"use": "強力小麦粉", "amount": "同量", "note": "衣・とろみなら問題なし。生地物は食感が変わる"}, {"use": "米粉", "amount": "同量", "note": "衣・とろみ"}]};
+const ING_SUB = {"だししょうゆ": [{"use": "醤油", "amount": "同量", "note": "和風だし顆粒を少し足す"}], "グラニュー糖": [{"use": "砂糖", "amount": "同量", "note": ""}], "生鮭": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "塩鮭": [{"use": "秋鮭切り身", "amount": "同量", "note": "塩を少し足す"}], "ピザ用チーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "ミックスチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "固形ビーフブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形チキンブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "チキンブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形ブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "ブイヨン": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形コンソメ": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "固形スープの素": [{"use": "コンソメ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}, {"use": "鶏ガラ顆粒", "amount": "固形1個＝顆粒約5g", "note": ""}], "だし": [{"use": "和風だし顆粒", "amount": "だし1カップ＝水1カップ＋顆粒小さじ1/2", "note": ""}], "めんつゆ": [{"use": "醤油・みりん・和風だし顆粒", "amount": "めんつゆ(2倍)大さじ2＝醤油大さじ1＋みりん大さじ1＋顆粒少量＋水大さじ1", "note": ""}], "豆板醤": [{"use": "コチュジャン", "amount": "同量", "note": "甘みが出るので砂糖を少し減らす"}, {"use": "ラー油", "amount": "小さじ1/2程度", "note": "辛みだけ足す"}], "甜麺醤": [{"use": "味噌", "amount": "同量＋砂糖小さじ1", "note": ""}], "豆豉": [{"use": "味噌", "amount": "半量", "note": ""}], "豆豉醤": [{"use": "味噌", "amount": "半量", "note": ""}], "コチュジャン": [{"use": "味噌", "amount": "同量＋砂糖少量＋ラー油数滴", "note": ""}], "粉とうがらし": [{"use": "ラー油", "amount": "少量", "note": ""}, {"use": "パプリカ粉末", "amount": "同量", "note": "辛みは出ない。色づけ"}], "一味とうがらし": [{"use": "ラー油", "amount": "数滴", "note": ""}], "七味とうがらし": [{"use": "ラー油", "amount": "数滴", "note": ""}], "赤とうがらし": [{"use": "ラー油", "amount": "数滴", "note": "仕上げに"}], "チリパウダー": [{"use": "パプリカ粉末", "amount": "同量", "note": "辛みが欲しければラー油を足す"}], "チリペッパー": [{"use": "ラー油", "amount": "少量", "note": ""}], "ナツメグ": [{"use": "オールスパイス", "amount": "同量", "note": ""}], "クローブ": [{"use": "オールスパイス", "amount": "同量", "note": ""}], "シナモンスティック": [{"use": "オールスパイス", "amount": "少量", "note": ""}], "ガラムマサラ": [{"use": "カレー粉", "amount": "同量", "note": ""}], "クミン": [{"use": "カレー粉", "amount": "同量", "note": ""}], "クミンシード": [{"use": "カレー粉", "amount": "同量", "note": ""}], "コリアンダー": [{"use": "カレー粉", "amount": "同量", "note": ""}], "タイム": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "オレガノ": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "ローズマリー": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "ハーブ": [{"use": "トドメのスパイス", "amount": "少量", "note": "塩けがあるので塩を控える"}], "粉ざんしょう": [{"use": "ブラックペッパー", "amount": "少量", "note": ""}], "花椒": [{"use": "ブラックペッパー", "amount": "少量", "note": ""}], "白こしょう": [{"use": "ブラックペッパー", "amount": "同量", "note": ""}], "粒入りマスタード": [{"use": "からし", "amount": "1/3量＋マヨネーズ少量", "note": ""}], "マスタード": [{"use": "からし", "amount": "1/3量", "note": ""}], "オイスターソース": [{"use": "醤油・砂糖", "amount": "オイスター大さじ1＝醤油大さじ1/2＋砂糖小さじ1/2", "note": ""}, {"use": "ウスターソース", "amount": "同量", "note": "洋風寄りになる"}], "中濃ソース": [{"use": "ウスターソース", "amount": "同量＋ケチャップ少量", "note": ""}], "とんかつソース": [{"use": "ウスターソース", "amount": "同量＋ケチャップ少量", "note": ""}], "ソース": [{"use": "ウスターソース", "amount": "同量", "note": ""}], "焼き肉のたれ": [{"use": "醤油・砂糖・みりん", "amount": "醤油2：砂糖1：みりん1＋にんにく", "note": ""}], "ポン酢しょうゆ": [{"use": "醤油・米酢", "amount": "醤油1：酢1", "note": ""}], "レモン果汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}, {"use": "リンゴ酢", "amount": "同量", "note": ""}], "レモン汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}], "ゆず果汁": [{"use": "リンゴ酢", "amount": "同量", "note": ""}, {"use": "ゆず胡椒", "amount": "少量", "note": ""}], "レモンの搾り汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}], "ライム果汁": [{"use": "クエン酸（食用）", "amount": "大さじ1＝クエン酸小さじ1/4＋水大さじ1", "note": ""}], "黒酢": [{"use": "米酢", "amount": "同量", "note": ""}], "白ワインビネガー": [{"use": "リンゴ酢", "amount": "同量", "note": ""}], "ワインビネガー": [{"use": "リンゴ酢", "amount": "同量", "note": ""}], "赤ワインビネガー": [{"use": "リンゴ酢", "amount": "同量", "note": ""}], "バルサミコ酢": [{"use": "リンゴ酢", "amount": "同量＋砂糖少量", "note": ""}], "白ワイン": [{"use": "酒", "amount": "同量", "note": ""}], "赤ワイン": [{"use": "酒", "amount": "同量", "note": ""}], "紹興酒": [{"use": "酒", "amount": "同量", "note": ""}], "ビール": [{"use": "酒", "amount": "半量＋水", "note": ""}], "黒砂糖": [{"use": "砂糖", "amount": "同量", "note": ""}], "生クリーム": [{"use": "牛乳", "amount": "同量＋バター少量", "note": ""}], "プレーンヨーグルト": [{"use": "牛乳", "amount": "", "note": "風味は変わる"}], "スライスチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "プロセスチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "パルメザンチーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "粉チーズ": [{"use": "とろけるチーズ", "amount": "同量", "note": ""}], "カテージチーズ": [{"use": "とろけるチーズ", "amount": "少なめ", "note": ""}], "パン粉": [{"use": "食パン", "amount": "1枚でパン粉約1カップ（すりおろす）", "note": ""}], "生パン粉": [{"use": "食パン", "amount": "1枚でパン粉約1カップ（すりおろす）", "note": ""}], "かたくり粉": [{"use": "米粉", "amount": "同量", "note": "とろみ・衣"}, {"use": "強力小麦粉", "amount": "同量", "note": "衣"}], "小ねぎ": [{"use": "長ねぎ（青い部分）", "amount": "同量", "note": ""}], "わけぎ": [{"use": "長ねぎ（青い部分）", "amount": "同量", "note": ""}], "小ねぎの小口切り": [{"use": "長ねぎ（青い部分）", "amount": "同量", "note": ""}], "鶏もも肉": [{"use": "鶏むね肉", "amount": "同量", "note": "焼きすぎない"}], "鶏ささ身": [{"use": "鶏むね肉", "amount": "同量", "note": ""}], "豚薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚もも薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚ロース薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚肩ロース薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚バラ薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "豚肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛こま切れ肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛もも薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛薄切り肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛切り落とし肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "牛もも切り落とし肉": [{"use": "豚こま肉", "amount": "同量", "note": ""}], "甘塩ザケ": [{"use": "秋鮭切り身", "amount": "同量", "note": "塩を少し足す"}], "カジキ": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "生ダラ": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "ブリ": [{"use": "秋鮭切り身", "amount": "同量", "note": ""}], "白菜の軸": [{"use": "白菜", "amount": "同量", "note": ""}], "大豆もやし": [{"use": "もやし", "amount": "同量", "note": ""}], "紫玉ねぎ": [{"use": "玉ねぎ", "amount": "同量", "note": "水にさらす"}], "小玉ねぎ": [{"use": "玉ねぎ", "amount": "", "note": ""}], "おろし玉ねぎ": [{"use": "玉ねぎ", "amount": "", "note": ""}], "調味酢": [{"use": "米酢・砂糖・塩", "amount": "調味酢大さじ1＝米酢大さじ1＋砂糖小さじ1＋塩少量", "note": ""}], "市販の調味酢": [{"use": "米酢・砂糖・塩", "amount": "調味酢大さじ1＝米酢大さじ1＋砂糖小さじ1＋塩少量", "note": ""}], "すし酢": [{"use": "米酢・砂糖・塩", "amount": "すし酢大さじ1＝米酢大さじ1＋砂糖小さじ1＋塩少量", "note": ""}], "ごま油": [{"use": "キャノーラ油", "amount": "同量", "note": "ごまの香りは出ない"}], "オリーブ油": [{"use": "キャノーラ油", "amount": "同量", "note": "オリーブの香りは出ない"}], "エキストラバージンオリーブ油": [{"use": "キャノーラ油", "amount": "同量", "note": "オリーブの香りは出ない"}], "梅酢": [{"use": "米酢・塩", "amount": "梅酢大さじ1＝米酢大さじ1＋塩少量", "note": ""}], "ペッパーソース": [{"use": "ラー油", "amount": "数滴", "note": ""}], "タバスコ": [{"use": "ラー油", "amount": "数滴", "note": ""}], "うま味調味料": [{"use": "味の素", "amount": "同量", "note": ""}], "小麦粉": [{"use": "強力小麦粉", "amount": "同量", "note": "衣・とろみなら問題なし。生地物は食感が変わる"}, {"use": "米粉", "amount": "同量", "note": "衣・とろみ"}]};
 // 2026-12-01: 白だし・ごま・わかめの代用（かずやさんの決めたこと）
 //   白だし: 和風だし顆粒が在庫にあればそちらを使う（無ければ白だしを買う）
 //   いりごま・すりごま: 白と黒はどちらでもよい（片方あれば両方の代わりになる。買い物リストでも1行にまとめる）
@@ -2527,7 +2527,8 @@ function openRules() {
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる",
       "在庫にある物で代われる材料は、在庫の物を使う（買わない）。買い物リストに、代わりに使える物どうしが両方あるときは、片方にまとめて買う（例: 白ごまと黒ごま、片栗粉と強力小麦粉）",
       "朝の納豆は週2回まで、牛乳は週3回まで（1回＝その食事に2人分）",
-      "在庫にある物は買ってあるので、値段に数えない（予算は買い足す分だけで見る）。在庫に残り続けている物（使う予定のないトマト缶など）や、半分以上余る物は、それを使う料理を選んで組み直す",
+      "予算は、その週に使う量の材料費で見る（在庫の物も使う分は入れる。買って余る分は入れない）。予算をこえたら、こえなくなるまで安い料理に入れ替える",
+      "在庫に残り続けている物（使う予定のないトマト缶など）や、半分以上余る物は、それを使う料理を選んで組み直す",
       "買う物も、買う量（1パック・1缶など）の半分以上をその週に使えるように選ぶ。玉ねぎ・じゃがいも・にんじんなど長くもつ物は、翌週に回してよい",
       "生のトマト・コーンと、缶詰め（トマト缶・コーン缶）は別の物として数える",
       "買い物リストの量を直して在庫に入れた物は、その量をお店で売っている量として覚え、次からその量で買う。その週のうちに半分以上使えるように、使う料理を選ぶ",
@@ -4840,8 +4841,8 @@ function rulePlan(tg, keepPlans, opt) {
     if (opt.stockFirst) v -= x.seasBuy.length * 3;
     v -= oo.length * 3 * BUYK;   // 在庫が足りなくなる物は、買う物と同じに見る   // 在庫優先: 無い調味料を買う料理も避ける
     x.sids.forEach(id => { if (must.has(id)) v += (!mustDone.has(id) ? 8 : (mustCnt.get(id) || 0) < 3 ? 4 : 0) * (idleS.has(id) ? 2 : 1); });   // 在庫に残り続けている物（idleUse）は、さらに強く   // 2026-12-01: 2回目・3回目も少し優先（トマト缶3個のうち1個しか使わなかった）   // 使い切りたい食材（まだ使う料理が無い物）を使う料理を優先
-    // 2026-12-01: 在庫にある物は買ってあるので、値段に数えない（買い足す分だけ）。在庫のトマト缶を使う料理が「高い」と見られて、使われずに残っていた
-    const yy = x.buyYen;
+    // 2026-12-01: 値段は、その料理で使う量の材料費（在庫の物も入れる。買って余る分は入れない）。在庫を使う料理は、在庫の点（下）で選びやすくしている
+    const yy = x.yen;
     if (sh > 0) v -= cw * (Math.max(0, yy / sh - 1) * 3 + yy / sh * 0.5) * (wishB(x) > 0 ? 0.3 : 1);   // 2026-11-30: 希望の料理は、予算をこえて組み直す時も残りやすく
     x.sids.forEach(id => { if (!oo.includes(id)) v += expW(stkById.get(id)) * 1.5 / (1 + (stockUse.get(id) || 0)); });
     // 買い足す材料: ほかの料理でも買う物なら少しプラス。ふだん使いの物でないのに1回だけ買う物（冷凍オクラ・ハーブなど）は大きくマイナス
@@ -5009,7 +5010,7 @@ function rulePlan(tg, keepPlans, opt) {
   }
   // 2026-12-01: 予算（この期間の材料費の目安）はこえない。ここから下で足す物（牛乳・納豆・野菜の単品・量の増やし）は、予算に収まる時だけ足す
   const days = [...new Set(slots.map(x => x.d))], isOff = (d, m) => { const y = tg.find(z => z.d === d && z.m === m); return !y || y.st === "out" || y.st === "skip"; }, lim2 = budgetFor(days, isOff);
-  const yenOf = x => ((info.get(x.recipe_id) || {}).buyYen || 0) * (x.p0 != null ? x.p0 : (+x.people || 2)) + (x.xy || 0);
+  const yenOf = x => ((info.get(x.recipe_id) || {}).yen || 0) * (x.p0 != null ? x.p0 : (+x.people || 2)) + (x.xy || 0);
   const costNow = () => Math.max(0, meals.filter(x => x.meal !== "仕込み").reduce((t, x) => t + yenOf(x), 0));   // 在庫の分は yenOf に入らない（買い足す分だけ）
   const pushIn = (d, m, r, lo, who) => { const n0 = meals.length; push(d, m, r, lo, who); if (meals.length > n0 && lim2 && costNow() > lim2) { meals.length = n0; return false; } return meals.length > n0; };
   // 栄養: 1日のカロリー・たんぱく質が目標の tolNut()% に届かない日は、牛乳（朝）・納豆か冷ややっこ（夜）・バナナ（朝）を足す
@@ -5087,7 +5088,7 @@ function rulePlan(tg, keepPlans, opt) {
   if (lim2 && cost > lim2 * tolBud() / 100 && cw < 64) return rulePlan(tg, keepPlans, { ...opt, cw: cw * 2, _info: info, _mi: MI, _stc: STC });
   // 2026-12-01: 予算いっぱいで栄養が足りない日があるときは、値段を重く見て安い料理で組み直し、浮いた分で量を増やせる案があれば、そちらにする（栄養が足りない日が少ない方）
   if (nShort.length && cw < 16 && !opt._nb) { const alt = rulePlan(tg, keepPlans, { ...opt, cw: cw * 2, _info: info, _mi: MI, _stc: STC }); if (alt.short.length < nShort.length) return alt; }
-  return { meals, cost, short: nShort, buy_cost: buyCost, prices: {}, note: `決まりで組みました（期限が近い在庫を先に使い、主菜に合う副菜・汁物をタグで選んでいます。買い足す材料費は値段の目安で約${cost.toLocaleString()}円（在庫の分は数えない）${lim2 ? `／予算 約${lim2.toLocaleString()}円` : ""}）。${lim2 && cost > lim2 * tolBud() / 100 ? "予算をこえています。" : ""}${nShort.length ? `栄養が目標に届かない日があります: ${nShort.map(d => +d.slice(8) + "日").join("・")}。` : ""}` };
+  return { meals, cost, lim: lim2, over: !!(lim2 && cost > lim2), short: nShort, buy_cost: buyCost, prices: {}, note: `決まりで組みました（期限が近い在庫を先に使い、主菜に合う副菜・汁物をタグで選んでいます。使う材料の値段の目安は約${cost.toLocaleString()}円（在庫の物も入れる・買って余る分は入れない）${lim2 ? `／予算 約${lim2.toLocaleString()}円` : ""}）。${nShort.length ? `栄養が目標に届かない日があります: ${nShort.map(d => +d.slice(8) + "日").join("・")}。` : ""}` };
 }
 async function startWeek(wish, fixText, opts) {
   opts = opts || {};
@@ -5144,7 +5145,7 @@ async function startFix(extra, picked, all, ngShop) {
 function rulePlanU(tg, keepPlans, opt) {
   const end = tg.reduce((m, x) => x.d > m ? x.d : m, today());
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
-  const wOf = r => wasteRaw(toPlans(r), end), over = r => /予算をこえています/.test(r.note || "");
+  const wOf = r => wasteRaw(toPlans(r), end), over = r => !!r.over;
   let res = rulePlan(tg, keepPlans, opt), w = wOf(res);
   // 2026-12-01: 1週間で食材を使い切る。次の2つがあれば、それを使う料理を選びやすくして1回だけ組み直す
   //   ・買う物で、買う量（1パック・1缶・覚えた量など）の半分も、その週に使わない物（トマト缶を3缶買って、献立を直したら1つも使わない、など）
@@ -5168,11 +5169,58 @@ function rulePlanU(tg, keepPlans, opt) {
     res = r2; w = w2; opt = o2;
   }
   try { res = costOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("costOpt", e); }
+  try { res = fitBudget(res, keepPlans, opt); } catch (e) { console.warn("fitBudget", e); }
   return res;
 }
 // 2026-12-01: 買い物の金額を下げる組み合わせ探し。組んだ献立の主菜を1品ずつ、ほかの本の主菜に入れ替えてみて、
 //   買い物リストの金額（売っている単位で買う分・在庫を使う分も入れた、実際に買う物の値段の目安）が下がる入れ替えだけを採る。
 //   栄養（カロリー・たんぱく質）が元の料理の8割より少ない物、前後の日と主な材料が同じ物、期限切れで捨てる物が増える物は採らない
+// 2026-12-01: 予算は、使う量の材料費（在庫の物も入れる・買って余る分は入れない）で見る。予算をこえたら、こえなくなるまで安い料理に入れ替える
+const RY_ = new Map(), ryOf = id => { if (!RY_.has(id)) { const r = recipeOf(id); RY_.set(id, r ? recipeYen(r) : 0); } return RY_.get(id); };
+const usedCost = meals => meals.filter(x => x.meal !== "仕込み").reduce((t, x) => t + ryOf(x.recipe_id) * (+x.people || 2), 0);
+function fitBudget(res, keepPlans, opt) {
+  const lim = res.lim; if (!lim) return res;
+  const t0 = Date.now(), noBuy = new Set(opt.noBuyDays || []), Rt = rates(), meals = res.meals.map(x => ({ ...x }));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const stockOnly = r => ingsOf(r).every(i => isSeasN(normName(i.name)) || isRice(i.name) || /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), false) || (m => m && hasQty(m))(matchStock(i.name)));
+  const pools = {}; ["主菜", "副菜", "汁物", "主食"].forEach(k => { pools[k] = recipeBook().filter(r => bookOf(r) && kindOf(r) === k && (+r.kcal || 0) > 0 && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !/^白ごはん/.test(r.title) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title)) && (+r.kcal || 0) >= 30 && !/(みそ|味噌|たれ|ダレ|ソース|ドレッシング|ペースト|ふりかけ)$/.test(r.title)).sort((a, b) => ryOf(a.id) - ryOf(b.id)).slice(0, 80); });
+  //   入れ替えの選び方: 予算が下がる分（gain）から、買い物が増える分を引いた得が一番大きい物。期限切れで捨てる在庫が増える物は選ばない
+  const end = meals.reduce((m, x) => x.date > m ? x.date : m, today());
+  const toP = m => keepPlans.concat(m.map((x, i) => ({ id: "fb" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
+  const wN = m => wasteRaw(toP(m), end).length;
+  while (usedCost(meals) > lim && Date.now() - t0 < 15000) {
+    const U = new Set(meals.map(x => x.recipe_id).concat(keepPlans.filter(p => p.date >= today()).map(p => p.recipeId)));
+    const opts = [];
+    meals.filter(x => !x.leftover && x.meal !== "仕込み").forEach(c => {
+      const r0 = recipeOf(c.recipe_id); if (!r0 || /^白ごはん/.test(r0.title)) return;
+      const copies = meals.filter(x => x.recipe_id === c.recipe_id && x.date >= c.date), ppl = copies.reduce((t, x) => t + (+x.people || 2), 0), y0 = ryOf(r0.id);
+      //   足した単品（牛乳・チーズなど）は外す。ただし白ごはんだけの食事になるときは外さない
+      if (!bookOf(r0)) { if (y0 > 0 && meals.filter(x => x.date === c.date && x.meal === c.meal && x !== c && !/^白ごはん/.test(x.dish)).length) opts.push({ copies, r: null, gain: y0 * ppl }); return; }
+      const k = kindOf(r0), t0g = tagsOf(r0); if (!pools[k]) return;
+      let n = 0;
+      for (const r of pools[k]) {
+        const g = (y0 - ryOf(r.id)) * ppl; if (g <= 0 || n >= 4) break;
+        if (U.has(r.id) || (tagsOf(r).cu !== t0g.cu && c.meal !== "朝") || (+r.p || 0) < (+r0.p || 0) * .7 || (noBuy.has(c.date) && !stockOnly(r))) continue;
+        opts.push({ copies, r, gain: g, r0 }); n++;
+      }
+    });
+    if (!opts.length) break;
+    const b0 = shopCost(toP(meals)), w0 = wN(meals);
+    let best = null, bv = -Infinity;
+    for (const o of opts.sort((a, b) => b.gain - a.gain).slice(0, 16)) {
+      const save = o.copies.map(x => [x, x.recipe_id, x.dish]);
+      let trial;
+      if (o.r) { o.copies.forEach(x => { x.recipe_id = o.r.id; x.dish = o.r.title; }); trial = meals; } else trial = meals.filter(x => !o.copies.includes(x));
+      const v = wN(trial) > w0 ? -Infinity : o.gain - Math.max(0, shopCost(toP(trial)) - b0);
+      save.forEach(([x, id, d]) => { x.recipe_id = id; x.dish = d; });
+      if (v > bv) { bv = v; best = o; }
+    }
+    if (!best || bv === -Infinity) break;
+    if (best.r) best.copies.forEach(x => { x.recipe_id = best.r.id; x.dish = best.r.title; }); else best.copies.forEach(x => meals.splice(meals.indexOf(x), 1));
+  }
+  const cost = Math.round(usedCost(meals));
+  return { ...res, meals, cost, over: cost > lim, note: String(res.note || "").replace(/使う材料の値段の目安は約[\d,]+円/, `使う材料の値段の目安は約${cost.toLocaleString()}円`) };
+}
 //   調味料を買うときは1本（約200円）で数える（ingYen は調味料を0円と見る）
 const shopCost = plans => shopItems(plans).reduce((t, i) => t + (isRice(i.name) ? 0 : isSeasN(normName(i.name)) ? 200 : ingYen(i.name, (i.buy || [])[0] || "")), 0);
 function costOpt(res, keepPlans, opt, toPlans, wOf) {
@@ -5200,7 +5248,7 @@ function costOpt(res, keepPlans, opt, toPlans, wOf) {
         const rows = [RICE, r].map(q => ({ date: d, meal: "朝", dish: q.title, people: 2, who: 0, leftover: false, recipe_id: q.id }));
         const trial = meals.filter(x => !cur.includes(x)); trial.splice(Math.max(0, at), 0, ...rows);
         const cc = shopCost(toPlans({ meals: trial }));
-        if (cc < bestC - 30 && (+RICE.kcal + +r.kcal) >= curK * .7) { best = rows; bestC = cc; }
+        if (cc < bestC - 30 && (+RICE.kcal + +r.kcal) >= curK * .7 && usedCost(trial) <= Math.max(res.lim || Infinity, usedCost(meals))) { best = rows; bestC = cc; }
       }
       if (best) { cur.forEach(x => meals.splice(meals.indexOf(x), 1)); meals.splice(Math.max(0, Math.min(at, meals.length)), 0, ...best); cost = bestC; }
     } }
@@ -5220,12 +5268,12 @@ function costOpt(res, keepPlans, opt, toPlans, wOf) {
     //   付け合わせに合うよう、料理の系統（和・洋・中…）は元と同じ。揚げ物は増やさない。朝の主食は朝向きの物だけ
     const list = pools[k].slice(0, 120).filter(o => o.r.id !== r0.id && !U.has(o.r.id) && (o.t.cu === t0g.cu || c.meal === "朝") && !(o.t.how === "揚げる" && t0g.how !== "揚げる")
       && (+o.r.kcal || 0) >= (+r0.kcal || 0) * .8 && (+o.r.p || 0) >= (+r0.p || 0) * .8 && !near.includes(kanaN(mainIngOf(o.r))) && (k !== "主食" || c.meal !== "朝" || isMorningEasy(o.r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(o.r.title))).map(o => ({ ...o, y2: est2(o.r) })).sort((a, b) => a.y2 - b.y2).slice(0, 12);
-    let best = null, bestC = cost;
+    let best = null, bestC = cost; const uc0 = usedCost(meals);
     for (const { r } of list) {
       if (Date.now() - t0 > 15000) break;
       copies.forEach(x => { x.recipe_id = r.id; x.dish = r.title; });
       const cc = shopCost(toPlans({ meals }));
-      if (cc < bestC - 30 && wOf({ meals }).length <= w0) { best = r; bestC = cc; }
+      if (cc < bestC - 30 && wOf({ meals }).length <= w0 && usedCost(meals) <= Math.max(res.lim || Infinity, uc0)) { best = r; bestC = cc; }
       copies.forEach(x => { x.recipe_id = r0.id; x.dish = r0.title; });
     }
     if (best) { copies.forEach(x => { x.recipe_id = best.id; x.dish = best.title; }); cost = bestC; moved = true; }
