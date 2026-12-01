@@ -1489,6 +1489,17 @@ function shopItems(plans, stock) {
       if (ng) o.parts[negiPart(it.name) || "白"].push(lk.buy); else o.buy.push(lk.buy); o.when.push(`${+x.date.slice(8)}日${x.meal}`); map.set(k, o);
     }
   });
+  // 2026-12-01: 買い物リストに、代わりに使える物どうし（代用の表で「同量」）が両方あれば、片方にまとめて買う物を減らす
+  //   （例: 片栗粉と強力小麦粉が両方足りなければ、強力小麦粉だけを合わせた量で買う）。在庫にある物で代われる物は、そもそもリストに出ない
+  for (const [k, o] of [...map.entries()]) {
+    if (!map.has(k) || o.name === "長ねぎ") continue;
+    for (const sb of subsOf(normName(o.name)) || []) {
+      if (!sameSub(sb)) continue;
+      const un = normName(sb.use.split("・")[0]), tk = [...map.keys()].find(k2 => k2 !== k && normName(map.get(k2).name) === un);
+      if (!tk) continue;
+      const t = map.get(tk); t.buy.push(...o.buy); t.when.push(...o.when); (t.also = t.also || []).push(o.name); map.delete(k); break;
+    }
+  }
   // 長ねぎ: 白い部分と青い部分の、足りない方の本数だけ買う
   map.forEach(o => { if (o.name !== "長ねぎ") return; const t = l => (pqAll(sumAmounts(l)).find(p => COUNT_U.test(p.u)) || { n: 0 }).n, w = t(o.parts.白), g = t(o.parts.青); o.buy = [(w >= g ? sumAmounts(o.parts.白) : sumAmounts(o.parts.青)) || sumAmounts(o.parts.白.concat(o.parts.青))]; });
   // 野菜: 決まった分母（大根は1/8本など）に切り上げ、売っている単位（玉ねぎ3個入りなど）でまとめて買う。買って余る分は rest に
@@ -2450,6 +2461,7 @@ function openRules() {
       "料理は、料理本のレシピ・【自分】のレシピ・白ごはん・そのまま食べる物（納豆・冷ややっこ・牛乳・果物など）から選ぶ。新しい料理は作らない",
       "昼・夜は「主食＋主菜＋副菜か汁物」の組み合わせにする（丼・カレーなど主食が入る料理は主菜を兼ねる）。主菜を2品にして副菜・汁物を無くさない。在庫で作れないときは、買い物リストに副菜・汁物の材料を入れて補う。足りない食事は、献立に「副菜か汁物なし」と出る",
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる",
+      "在庫にある物で代われる材料は、在庫の物を使う（買わない）。買い物リストに、代わりに使える物どうしが両方あるときは、片方にまとめて買う（例: 白ごまと黒ごま、片栗粉と強力小麦粉）",
       "朝の納豆は週2回まで、牛乳は週3回まで（1回＝その食事に2人分）",
       "そのまま食べる物（納豆など）が1つしか残っていないときは、1人だけの分として入れてよい（もう1人は別の物を食べる）。献立では料理名の頭に、食べる人の顔文字が付く。枠の画面で料理ごとに変えられる",
       "火を使う食材（鮭1切れなど）が1つだけのときは、2人で分ける料理に使うか、買い足して2人分にする",
@@ -2547,7 +2559,7 @@ function openShopInfo(i) {
   if (!i) return;
   const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, g = guessExp(i.name, ""), cat = s ? s.cat : g.cat, ex = s && s.exp && s.exp > today() ? s.exp : g.exp;
   const sq = shopStockQ(i), sx = isNegi(i.name) ? S.stock.find(x => /^長ねぎ/.test(normName(x.name)) && x.exp) : s;
-  const rows = [["買う量", buyText(i)], shortText(i) ? ["足りない分", shortText(i)] : null, e.q && e.q !== buyText(i) ? ["入力した量", e.q] : null, ["使う献立", [...new Set(i.when)].join("、")], ["今の在庫", sq ? `${sq}${sx && sx.exp ? `（期限 ${+sx.exp.slice(5, 7)}/${+sx.exp.slice(8)}）` : ""}` : "なし"], ["置き場所", cat || "—"], ["買ったときの期限の目安", `${+ex.slice(5, 7)}/${+ex.slice(8)}（${s && s.exp > today() ? "今の在庫の期限" : `買った日から${g.days}日`}）`]].filter(Boolean);
+  const rows = [["買う量", buyText(i)], i.also ? ["まとめた物", `${i.also.join("、")}（これ1つで代わりに使う）`] : null, shortText(i) ? ["足りない分", shortText(i)] : null, e.q && e.q !== buyText(i) ? ["入力した量", e.q] : null, ["使う献立", [...new Set(i.when)].join("、")], ["今の在庫", sq ? `${sq}${sx && sx.exp ? `（期限 ${+sx.exp.slice(5, 7)}/${+sx.exp.slice(8)}）` : ""}` : "なし"], ["置き場所", cat || "—"], ["買ったときの期限の目安", `${+ex.slice(5, 7)}/${+ex.slice(8)}（${s && s.exp > today() ? "今の在庫の期限" : `買った日から${g.days}日`}）`]].filter(Boolean);
   openSheet(`<h2>${esc(i.name)}</h2><dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><button class="btn ghost wide" id="siSub">🔄 代用する（在庫の物で代わりに）</button><button class="btn wide" id="siClose">閉じる</button>`);
   $("siClose").onclick = () => closeSheet();
   $("siSub").onclick = () => { closeSheet(); openSubPick(i); };   // 2026-12-01: 代用ボタンは、買い物リストの行からこの画面へ移した（名前を広く出すため）
