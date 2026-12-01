@@ -674,6 +674,9 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .jobbn.stack > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .jobbn.stack b { font-size: .86rem; }
 .jobbn.stack small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobbn.stack.wrap small { white-space: normal; overflow: visible; margin-top: 3px; }
+.jobbn.stack.wrap small .chip { padding: 2px 10px; font-size: .74rem; margin-left: 4px; }
+.pmleg { margin: 6px 2px 0; font-size: .68rem; color: var(--muted, #8a8597); line-height: 1.4; }
 .jobbn.stack { padding-top: 6px; padding-bottom: 6px; }.jobbn.stack>div{min-width:0}
 .eqrec .secthead small{color:var(--sub,#777)}.eqrec>small{display:block;line-height:1.45}
 .eqrecs summary{cursor:pointer;list-style:none}.eqrecs summary::-webkit-details-marker{display:none}.eqrecs .eqrec{box-shadow:none;border:1px solid var(--line,#eee);margin:8px 0 0}
@@ -1889,13 +1892,13 @@ const dishWho = p => !p ? 0 : p.who !== undefined ? +p.who || 0 : +whoMap()[p.da
 const cookMk = p => { if (!p) return ""; if (/^single0/.test(p.recipeId || "")) return "❄️"; const r = recipeOf(p.recipeId); if (!r) return "";
   // 2026-12-01: 朝・昼の白ごはんは、前の日の夜に一緒に炊く（夜ごはんがある日）ので、作り置き（❄️）
   if (/^白ごはん/.test(r.title) && (p.meal === "朝" || p.meal === "昼") && cookNight(shiftDay(p.date, -1))) return "❄️"; if (!bookOf(r) && !/^白ごはん/.test(r.title) && ingsOf(r).length <= 1) return "❄️"; return isLo(p) ? "❄️" : "🍳"; };
-const pmt = (p, i) => { const so = soloOf(p.date, p.meal), w = dishWho(p); return isOut(p) || (so && so !== i) || (w && w !== i) ? "❌" : bentoOf(p.date, p.meal) & i ? "🍱" : cookMk(p); };
+const pmt = (p, i) => { const so = soloOf(p.date, p.meal), w = dishWho(p); return isOut(p) ? "🍽" : (so && so !== i) || (w && w !== i) ? "❌" : bentoOf(p.date, p.meal) & i ? "🍱" : cookMk(p); };
 const pmk = (p, i) => `<i class="pm">${pmt(p, i)}</i>`;
 // 2026-11-30: トップ画面の1食分の行と印。印ごとに料理をまとめて並べ（🍳→🍱→❄️→❌）、仕込みも🍳の行に入れる。
 //   同じ印が続く行は、うすいグレーの線で囲んで印を1つだけ出す
 function mealRowsHtml(uniq, sik) {
   const mk = p => { const a = pmt(p, 1), b = pmt(p, 2); return { a, b, k: a + "|" + b, h: a === b ? `<i class="pm both">${a}</i>` : `<i class="pm">${a}</i><i class="pm">${b}</i>` }; };
-  const ord = { "🍳": 0, "🍱": 1, "❄️": 2, "❌": 3, "": 4 }, o = c => ord[c] ?? 5;
+  const ord = { "🍳": 0, "🍱": 1, "❄️": 2, "🍽": 3, "❌": 4, "": 5 }, o = c => ord[c] ?? 5;
   const rows = uniq.map((p, i) => ({ i, m: mk(p), t: isOut(p) ? `<span class="dt dout">🍽 外食 <span class="tag">食後に内容を入力</span></span>` : `<span class="dt">${esc(p.title)}</span>` }))
     .concat(sik.map((p, i) => ({ i: 1000 + i, m: { a: "🍳", b: "🍳", k: "🍳|🍳", h: `<i class="pm both">🍳</i>` }, t: `<span class="dt mcsik">🥒 ＋仕込み: ${esc(p.title)}${p.status === "作った" ? ` <span class="tag">済</span>` : ""}</span>` })))
     .sort((x, y) => o(x.m.a) - o(y.m.a) || o(x.m.b) - o(y.m.b) || x.i - y.i);
@@ -2019,6 +2022,7 @@ function drawMenu() {
         const ph = photoOf(S.day, m), kcOf = i => m === SIKOMI ? 0 : uniq.filter(p => eatsDish(p, i)).reduce((s, p) => s + (isOut(p) ? OUT_EST[m].kcal : +(recipeOf(p.recipeId) || {}).kcal || 0), 0), kc = Math.max(kcOf(1), kcOf(2));
         return `<button class="mcard s-${m}${list.length ? "" : " empty"}${list.length && list.every(isOut) ? " out" : ""}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="mcbody mc2">${(R => `${R.pm}<span class="dbox"><span class="slcol dhd"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span>${R.dt || `<span class="mcempty">まだ空き</span>`}`)(mealRowsHtml(uniq, sik))}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
       }).join("")}</div>
+      <p class="pmleg">左の印: 🍳その日に作る ❄️作り置き・そのまま 🍱弁当 🍽外食 ❌食べない（左が${esc(SET("人1") || "1人目")}・右が${esc(SET("人2") || "2人目")}。同じなら1つ）</p>
 </section>`;
   bindHead();
   if ($("bcOpen")) $("bcOpen").onclick = openBuyCheck;
@@ -2484,7 +2488,7 @@ function expiryBody() {
 }
 function expiredCard() {
   const l = expiredList(), n = soonList();
-  if (!l.length && !n.length) return `<section class="card" id="expCard"><small class="okmark">📅 期限の確認: 0件</small></section>`;
+  if (!l.length && !n.length) return "";   // 2026-12-01: 0件のときは出さない（見る物が無い欄だった）
   return `<section class="card excard" id="expCard"><div class="secthead"><h3>📅 期限の確認（${l.length + n.length}件）</h3></div>${expiryBody()}</section>`;
 }
 // 黄色い警告などから開く、期限の確認画面
@@ -2689,7 +2693,7 @@ const wasteCard = () => (l => { if (!l.length) return ""; const xs = new Set([..
   if (S.wasteFxKey !== key) { S.wasteFx = wasteFixes(l); S.wasteFxKey = key; }   // 計算は重いので、献立・在庫が変わった時だけ
   // 2026-12-01: 使い切れない物は隠さない（隠すと在庫が残ったまま傷む）。入れ替えで使い切れる物は［入れ替える］、献立では使えない物は、そう書いて［使った］［このまま］
   const fx = S.wasteFx, fxIds = new Set(fx.map(f => f.x.s.id)), rest = l.filter(x => !fxIds.has(x.s.id)); S.wasteL = rest;
-  return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b>${fx.map((f, i) => `<small>${nm(f.x)}: ${fmtDay(f.p.date)}${MEAL_LABEL[f.p.meal]}の「${esc(f.p.title)}」を「${esc(f.r.title)}」にすると使い切れます <button type="button" class="chip" data-wfix="${i}">入れ替える</button></small>`).join("")}${rest.map(x => `<small>${nm(x)}: 本のレシピで、今の在庫だけで作れて使い切れる料理がありません。料理に足して使うか、そのまま食べてください <button type="button" class="chip" data-wused="${esc(x.s.id)}">使った</button></small>`).join("")}</div>${rest.length ? `<span class="jbtn"><button type="button" class="chip" id="wasteOk">このまま</button></span>` : ""}</section>`; })(wasteRaw().filter(x => !wasteOkd(x)));
+  return `<section class="card jobbn stack wrap"><div><b>🥕 期限までに使い切れない食材</b>${fx.map((f, i) => `<small>${nm(f.x)}: ${fmtDay(f.p.date)}${MEAL_LABEL[f.p.meal]}の「${esc(f.p.title)}」を「${esc(f.r.title)}」にすると使い切れます <button type="button" class="chip" data-wfix="${i}">入れ替える</button></small>`).join("")}${rest.map(x => `<small>${nm(x)}: 本のレシピで、今の在庫だけで作れて使い切れる料理がありません。料理に足して使うか、そのまま食べてください <button type="button" class="chip" data-wused="${esc(x.s.id)}">使った</button></small>`).join("")}</div>${rest.length ? `<span class="jbtn"><button type="button" class="chip" id="wasteOk">このまま</button></span>` : ""}</section>`; })(wasteRaw().filter(x => !wasteOkd(x)));
 document.addEventListener("click", async e => { const b = e.target.closest("[data-wused]"); if (!b) return; const st = S.stock.find(x => x.id === b.dataset.wused); if (!st) return;
   busy(true, "在庫から消しています…"); try { const { _row, ...o } = st; await run("saveStock", [{ ...o, qty: OUT }]); await load(); draw(); } catch (x) { alert(x.message); } busy(false); });
 document.addEventListener("click", async e => { const b = e.target.closest("[data-wfix]"); if (!b) return; const f = (S.wasteFx || [])[+b.dataset.wfix]; if (!f) return;
@@ -2744,7 +2748,7 @@ function drawStock() {
   $("app").innerHTML = `<div class="stkTop"><div class="h2row"><h2>在庫</h2><div class="btns"><button class="btn ghost" id="foodBtn">💴 食費</button><button class="btn ghost" id="ruleBtn">📜 ルール</button><button class="btn ghost" id="ckBtn">📋 確認</button><button class="btn" id="addBtn">＋ 追加</button></div></div><div class="stkSub">${SUBS.map(([k, l]) => `<button type="button" data-sub="${k}" ${k === sub ? "aria-current" : ""}>${l}</button>`).join("")}</div></div>
     <div id="stkBody">${wasteCard()}
     ${expiredCard()}
-    ${sub === "buy" ? (items.length ? items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量・置き場所・期限が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span> ` : ""}${esc(i.name)}</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}${(d => { const c = e.cat != null ? e.cat : d.cat, x = e.exp != null ? e.exp : d.exp; return `<div class="exl sbex"><select class="sbCat">${[...cats, ...(c && !cats.includes(c) ? [c] : [])].map(o => `<option${o === c ? " selected" : ""}>${esc(o)}</option>`).join("")}${c ? "" : `<option selected value="">（置き場所）</option>`}</select>期限<input type="date" class="sbExp" value="${esc(x || "")}"></div>`; })(putDef(i))}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : "" : `<section class="card"><p class="note">買う物はありません</p></section>`) + (() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })() : ""}
+    ${sub === "buy" ? (items.length ? items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品・目安 約${Math.round(items.reduce((t, x) => t + (isRice(x.name) ? 0 : isSeasN(normName(x.name)) ? 200 : ingYen(x.name, (x.buy || [])[0] || "")), 0) / 10) * 10}円）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量・置き場所・期限が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span> ` : ""}${esc(i.name)}</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}${(d => { const c = e.cat != null ? e.cat : d.cat, x = e.exp != null ? e.exp : d.exp; return `<div class="exl sbex"><select class="sbCat">${[...cats, ...(c && !cats.includes(c) ? [c] : [])].map(o => `<option${o === c ? " selected" : ""}>${esc(o)}</option>`).join("")}${c ? "" : `<option selected value="">（置き場所）</option>`}</select>期限<input type="date" class="sbExp" value="${esc(x || "")}"></div>`; })(putDef(i))}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : "" : `<section class="card"><p class="note">買う物はありません</p></section>`) + (() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })() : ""}
     ${sub === "use" ? `    <section class="card"><div class="secthead"><h3>📌 今週使う在庫（${used.length}品）</h3>${period ? `<small>${period}</small>` : ""}</div>
       ${used.length ? byCatUse(used) : `<p class="note">献立で使う在庫はありません</p>`}
       ${missing.length ? `<p class="note red">在庫に無い材料: ${esc(missing.join("、"))}</p>` : ""}
@@ -4570,11 +4574,16 @@ const slotTypes = () => { try { return JSON.parse(SET("枠の種類") || "{}") |
 function slotTypeOf(d, m, list) {
   const st = slotTypes()[d + "|" + m];
   if (!list.length) return st === "skip" ? "skip" : "";
+  // 2026-12-01: 全部外食なら「外食」（夜が外食なのに「レシピ」と出ていた）
+  if (list.every(isOut)) return "out";
   // 2026-11-27: 選んだ種類が「作り置き」でも、その日に作る料理（白ごはん・単品以外で作り置きではない物）があれば「レシピ」。
   //   「レシピ」でも、作り置きと白ごはん・単品だけなら「作り置き」（献立を手で直したときに表記が合わなくならないように）
   const cooks = list.filter(p => !isLo(p) && !isOut(p) && (r => !!r && !isRice(r.title) && !/^白ごはん/.test(r.title) && ingsOf(r).filter(i => !/^(水|湯|お湯|ぬるま湯)$/.test(normName(i.name))).length > 1)(recipeOf(p.recipeId)));
   if (st === "lo" && cooks.length) return "new";
   if (st === "new" && !cooks.length && list.some(isLo)) return "lo";
+  //   2026-12-01: 作り置きが、在庫の作った漬物（白菜漬けなど）だけなら「作り置き」ではなく「簡単」
+  const realLo = list.some(p => isLo(p) && !madeOut(recipeOf(p.recipeId)));
+  if (st === "lo" && !realLo && !cooks.length) return "easy";
   if (st && st !== "skip") return st;
   return list.some(isOut) ? "out" : list.every(isLo) ? "lo" : "";
 }
