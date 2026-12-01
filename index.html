@@ -1962,7 +1962,9 @@ async function autoSikomi() {
   if (!cands.length) return;
   const lefts = leftovers(S.plans.filter(p => p.date >= today()), we), res = reservations(planGroups());
   // 残る量が、仕込みのレシピの量（白菜1/8株など）以上あるか。野菜は野菜の単位にそろえて比べる
-  const r = cands.find(r => { const main = ingsOf(r)[0]; if (!main) return false; const st = matchStock(main.name); if (!st || !hasQty(st)) return false;
+  // 2026-12-01: 仕込みは、材料が全部在庫にある物だけ（余りそうな野菜1つだけ見て、きゅうり・セロリ・甘酢などを買う仕込みを入れていた）
+  const allStock = r => ingsOf(r).every(i => /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), isSeasN(normName(i.name))) || (m => m && hasQty(m))(matchStock(i.name)));
+  const r = cands.filter(allStock).find(r => { const main = ingsOf(r)[0]; if (!main) return false; const st = matchStock(main.name); if (!st || !hasQty(st)) return false;
     const v = vegOf(normName(st.name)); if (v) { const need = vegN(st.name, main.amount, v), left = vegN(st.name, st.qty, v) - (res[st.id] || []).reduce((t, y) => t + (vegN(st.name, y.amount, v) || 0), 0); return need > 0 && left >= need * .9; }
     if (!lefts.some(y => y.s.id === st.id)) return false;
     const lk = stockLack({ name: main.name, amount: main.amount }, 1, res); return !(lk && lk.red); });
