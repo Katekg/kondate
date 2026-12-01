@@ -700,7 +700,23 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .daycard .mcards { gap: 12px; }
 .daycard .mcard, .daycard .mcard.empty, .daycard .mcard.done, .daycard .mcard.hasph { background: transparent; background-image: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; gap: 4px 6px; }
 /* 2026-12-01: 朝ごはん・昼ごはんなどの見出しは、料理の枠の中の一番上に（枠の外に出ていた）。印の列は、見出しの高さの分だけ下げて料理の行にそろえる */
-.daycard { --dhd: 1.75rem; }
+.daycard { --dhd: 1.75rem; --rh: 1.55rem; }
+/* 2026-12-01: 1画面に収まらない日（おやつがある日・黄色い警告がある日など）は、段階的に詰めて1画面に収める（fitDay） */
+#app.cmp1 .daycard .mcards { justify-content: flex-start; gap: 6px; }
+#app.cmp1 .daycard { --dhd: 1.5rem; }
+#app.cmp1 .daycard .dbox { padding-top: 3px; padding-bottom: 3px; }
+#app.cmp1 .daycard .kcalrow, #app.cmp1 .daycard button.kcalrow { padding-bottom: 2px; }
+#app.cmp2 .daycard { --rh: 1.24rem; --dhd: 1.4rem; }
+#app.cmp2 .daycard .dbox .dt { font-size: .9rem; }
+#app.cmp2 .daycard .dbox .tag { margin-top: 0; font-size: .66rem; }
+#app.cmp3 .daycard { --rh: 1.15rem; --dhd: 1.3rem; }
+#app.cmp3 .daycard .dbox .dt { font-size: .82rem; }
+#app.cmp3 .daycard .dhd small, #app.cmp3 .daycard .dhd .slabel { font-size: .68rem; }
+#app.cmp3 .shopline { display: none; }
+#app.cmp3 .daycard .kcalrow.kc2 { grid-template-columns: 1fr 1fr; justify-items: start; font-size: .72rem; padding-bottom: 0; }   /* 2人のカロリーを1行に */
+#app.cmp3 .daycard .kcalrow.kc2 .pm:empty { display: none; }
+#app.cmp3 .daycard { padding-top: 6px; padding-bottom: 6px; }
+#app.cmp3 .daycard .mcards { gap: 4px; }
 .daycard .dbox .slcol.dhd { display: flex; align-items: center; gap: 4px 6px; flex-wrap: nowrap; height: var(--dhd); margin: 0 -2px 2px; padding: 0; overflow: hidden; white-space: nowrap; }
 .daycard .dbox .slcol.dhd .mkc { margin-left: auto; }
 .daycard .dbox .slcol.dhd { grid-area: auto; align-self: stretch; }
@@ -708,8 +724,8 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .daycard .mcard .mcgo { align-self: start; margin-top: 8px; }
 .daycard .mc2 { display: flex; align-items: flex-start; gap: 6px; }
 .daycard .pmcol { width: var(--pmw); flex: none; display: grid; padding-top: calc(7px + var(--dhd) + 2px); }
-.daycard .pmr { display: flex; height: 1.55rem; align-items: center; }
-.daycard .pmg { display: flex; align-items: center; justify-content: center; width: var(--pmw); height: calc(var(--n) * 1.55rem); box-sizing: border-box; }
+.daycard .pmr { display: flex; height: var(--rh); align-items: center; }
+.daycard .pmg { display: flex; align-items: center; justify-content: center; width: var(--pmw); height: calc(var(--n) * var(--rh)); box-sizing: border-box; }
 /* 同じ印が続く行は、線で囲まず、その行の範囲の真ん中に印を1つ（2026-11-30 線はやめた） */
 .daycard .pmg .pm { width: 1.7rem; text-align: center; font-style: normal; font-size: .95rem; }
 .daycard .pmg .pm.both { width: auto; }
@@ -718,7 +734,7 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .daycard .pmr .pm { width: 1.7rem; text-align: center; font-style: normal; font-size: .95rem; }
 .daycard .pmr .pm.both { width: var(--pmw); }
 .daycard .dbox { flex: 1; min-width: 0; display: grid; align-content: start; gap: 0; border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px; background: var(--surface); }
-.daycard .dbox .dt { display: block; height: 1.55rem; line-height: 1.55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daycard .dbox .dt { display: block; height: var(--rh); line-height: var(--rh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .daycard .dbox .tag { justify-self: start; margin-top: 2px; }
 .daycard .mcard.done .dbox { background: #e9e8ee; }
 .daycard .mcard.hasph .dbox { background-image: linear-gradient(color-mix(in srgb, var(--surface) 10%, transparent), color-mix(in srgb, var(--surface) 10%, transparent)), var(--ph); background-size: cover; background-position: center; }
@@ -1584,7 +1600,7 @@ function draw() {
   const n = shopItems().length;
   $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" ${S.tab === k ? "aria-current" : ""}>${l}${k === "stock" && n ? `<span class="badge">${n}</span>` : ""}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.stockSort = false; draw(); window.scrollTo(0, 0); });
-  $("app").classList.remove("fill"); document.documentElement.classList.remove("lock");
+  $("app").classList.remove("fill", "cmp1", "cmp2", "cmp3"); document.documentElement.classList.remove("lock");
   ({ menu: drawMenu, stock: drawStock, recipes: drawRecipes, tools: drawTools })[S.tab]();
 
   jobBanner(); { const f = $("aiFab"); if (f) f.remove(); }
@@ -1592,12 +1608,19 @@ function draw() {
 // 2026-12-01: 日の画面は1画面に収めて縦に動かないようにしているが、黄色い警告が出ている日や品数が多い日は、
 //   下の食事（夜ごはん）が見切れていた。収まらないときは固定をやめて、縦に動かせるようにする
 function fitDay() {
+  //   2026-12-01: まず詰める（間をせばめる → 行を低く → 字を小さく）。それでも収まらないときだけ、縦に動かせるようにする
+  const over = () => {
+    const cut = [...document.querySelectorAll("#app .daycard .mcard")].some(el => el.scrollHeight > el.clientHeight + 2);
+    const tabs = $("tabs"), dc = document.querySelector("#app .daycard"), last = [...document.querySelectorAll("#app .daycard .mcard")].pop();
+    if (!last) return false;
+    const lb = last.getBoundingClientRect().bottom;   // 一番下の食事の枠の下の端が、日のカードの中と、下のタブより上にあれば収まっている
+    return cut || (dc && lb > dc.getBoundingClientRect().bottom + 1) || !!(tabs && lb > tabs.getBoundingClientRect().top + 1);
+  };
   const run1 = () => {
-    if (!document.documentElement.classList.contains("lock")) return;
-    const cut = [...document.querySelectorAll("#app .daycard .mcard, #app .daycard")].some(el => el.scrollHeight > el.clientHeight + 2);
-    const tabs = $("tabs"), last = [...document.querySelectorAll("#app .daycard .mcard")].pop();
-    const hid = tabs && last && last.getBoundingClientRect().bottom > tabs.getBoundingClientRect().top + 1;
-    if (cut || hid) { document.documentElement.classList.remove("lock"); $("app").classList.remove("fill"); }
+    const app = $("app"); app.classList.remove("cmp1", "cmp2", "cmp3");
+    if (!document.documentElement.classList.contains("lock") || S.tab !== "menu") return;
+    for (const lv of ["cmp1", "cmp2", "cmp3"]) { if (!over()) return; app.classList.add(lv); }
+    if (over()) { document.documentElement.classList.remove("lock"); app.classList.remove("fill"); }
   };
   requestAnimationFrame(run1); setTimeout(run1, 300);
 }
