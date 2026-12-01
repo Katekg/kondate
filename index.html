@@ -4730,7 +4730,9 @@ const ingYen = (name, amount) => { const nm = normName(name); if (isRice(name) |
 const recipeYen = r => { const sv = +(r && r.servings) || 2; return ingsOf(r).filter(i => !/^(水|湯|お湯)$/.test(normName(i.name)) && !isOptIng(i.name, String(i.amount || ""), false)).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / sv; };
 const COMMON_ING = /玉ねぎ|たまねぎ|にんじん|人参|じゃがいも|じゃが芋|キャベツ|白菜|大根|ねぎ|もやし|卵|豆腐|牛乳|豚|鶏|牛|ひき肉|鮭|サケ|ザケ|ツナ|ピーマン|しめじ|えのき|しいたけ|きのこ|小松菜|ほうれん草|トマト|きゅうり|食パン|パン|バナナ|納豆|ごはん|ご飯|米|小麦粉|片栗粉|かたくり粉|パン粉|チーズ|バター|ハム|ベーコン|ウインナ|ソーセージ|しょうが|生姜|にんにく|ごま|ちくわ|油揚げ|厚揚げ|わかめ|のり|かつお節|削り節|レモン|なす|かぼちゃ|さつまいも|さつま芋|ブロッコリー|れんこん|ごぼう|チンゲンサイ|青梗菜|水菜|ニラ|にら|豆苗|アボカド|りんご/;
 function rulePlan(tg, keepPlans, opt) {
-  opt = opt || {}; const packWant = new Set(opt.packWant || []), packCnt = new Map(); const cw = opt.cw || 1, wish = String(opt.wish || ""), seed = String(opt.seed || ""), must = new Set([...(opt.mustUse || []), ...(opt.idleUse || [])]), idleS = new Set(opt.idleUse || []), mustDone = new Set(), mustCnt = new Map(), avoid = new Set(opt.avoid || []);
+  opt = opt || {}; const packWant = new Set(opt.packWant || []), packCnt = new Map(); const cw = opt.cw || (opt.stockFirst ? 4 : 1),
+    // 2026-12-01: 在庫優先（stockFirst）: 買い足す物をできるだけ減らす。noBuyDays の日は、在庫だけで作れる料理にする（買う物がある料理は選ばない）
+    noBuy = new Set(opt.noBuyDays || []), BUYK = opt.stockFirst ? 5 : 1, wish = String(opt.wish || ""), seed = String(opt.seed || ""), must = new Set([...(opt.mustUse || []), ...(opt.idleUse || [])]), idleS = new Set(opt.idleUse || []), mustDone = new Set(), mustCnt = new Map(), avoid = new Set(opt.avoid || []);
   const t0 = today(), Rt = rates(), G = catGroups(), grp = weekGroup();
   const TG = { kcal: (target(1).kcal + target(2).kcal) / 2, p: (target(1).p + target(2).p) / 2 };
   // 設定「苦手」に書いた食材（「、」区切り。「なし」「未記録」などの言葉は読まない）を使う料理は選ばない
@@ -4798,6 +4800,7 @@ function rulePlan(tg, keepPlans, opt) {
   const likeF = (a, b) => { if (!a || !b || !bookOf(b)) return false; const A = miOf(a), B = miOf(b); return A.k === B.k && A.e === B.e && A.m.some(z => B.m.includes(z)); };
   const base = (x, d, key, sh) => {
     if (x.book && used.has(x.id)) return -999;
+    if (noBuy.has(d) && x.buy.length) return -999;
     let v = hsh(x.id + key + seed) * (seed ? 6 : 0.8) + wishB(x) - (x.book && avoid.has(x.id) ? 5 : 0);   // 「別の案」: 前の案の料理は選びにくく
     x.sids.forEach(id => { if (must.has(id)) v += (!mustDone.has(id) ? 8 : (mustCnt.get(id) || 0) < 3 ? 4 : 0) * (idleS.has(id) ? 2 : 1); });   // 在庫に残り続けている物（idleUse）は、さらに強く   // 2026-12-01: 2回目・3回目も少し優先（トマト缶3個のうち1個しか使わなかった）   // 使い切りたい食材（まだ使う料理が無い物）を使う料理を優先
     // 2026-12-01: 在庫にある物は買ってあるので、値段に数えない（買い足す分だけ）。在庫のトマト缶を使う料理が「高い」と見られて、使われずに残っていた
@@ -4808,7 +4811,7 @@ function rulePlan(tg, keepPlans, opt) {
     // 2026-11-30: 希望に書いた食材は、買い足す物でも点を引かない（「鮭」と書いても、買う物なので選ばれなかった）
     // 2026-12-01: お店で売っている量（覚えた量）で買う物は、その週に半分以上使えるよう、使う料理を2品まで強く選ぶ
     if (packWant.size) x.buy.forEach(n => { if (packWant.has(n) && (packCnt.get(n) || 0) < 2) v += 6; });
-    { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.2 : -3) * wk; }); }   // 希望の料理は、ほかの買い足しも軽く見る
+    { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.2 : -3) * wk * BUYK; }); }   // 希望の料理は、ほかの買い足しも軽く見る
     if (x.book && recent.has(x.id)) v -= 6;
     if (G.get(x.id) === grp) v += 0.5;
     if (Rt[x.id] === "good") v += 1;
@@ -4856,7 +4859,7 @@ function rulePlan(tg, keepPlans, opt) {
     if (x.kind === "主菜") { styles.add(x.pc + "|" + x.t.how + "|" + x.t.fl[0]); styles.add(coreT(x.r.title)); cuCount[x.t.cu] = (cuCount[x.t.cu] || 0) + 1; if (x.pc) dayPC.set(d, (dayPC.get(d) || []).concat(x.pc)); dayFl.set(d, (dayFl.get(d) || []).concat(x.t.fl)); } };
   // 2026-11-30: 人ごとに別々に用意する枠では、料理にその人（who）を付ける。ご飯は2人で同じ物を1つだけ（who 0）
   let curWho = 0, curSplit = false; const riceSlot = new Set();
-  const push = (d, m, r, lo, who) => { if (!r) return; let w = who != null ? who : curWho; if (curSplit && /^白ごはん/.test(r.title)) { if (riceSlot.has(d + m)) return; riceSlot.add(d + m); w = 0; } meals.push({ date: d, meal: m, dish: r.title, people: 2, who: w, leftover: !!lo, recipe_id: r.id }); };
+  const push = (d, m, r, lo, who) => { if (!r) return; if (!lo && noBuy.has(d) && ((info.get(r.id) || {}).buy || []).length) return; let w = who != null ? who : curWho; if (curSplit && /^白ごはん/.test(r.title)) { if (riceSlot.has(d + m)) return; riceSlot.add(d + m); w = 0; } meals.push({ date: d, meal: m, dish: r.title, people: 2, who: w, leftover: !!lo, recipe_id: r.id }); };
   // 弁当に詰められない料理（汁物・スープ・鍋・煮込み・麺など）
   const soupy = r => !!r && (kindOf(r) === "汁物" || /スープ|汁|鍋|シチュー|ポトフ|チャウダー|ポタージュ|雑炊|おじや|煮込み|おでん/.test(r.title) || NOODLE_RE.test(r.title));
   const sideFor = (mn, d, key, f, sh) => best(all.filter(x => (x.kind === "副菜" || x.kind === "汁物") && x.book && !x.rest && (!f || f(x))),   // 2026-11-30: 副菜は本のレシピから。野菜の単品は付け足しの時だけ
