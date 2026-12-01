@@ -699,9 +699,15 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .kc2 .pm { font-style: normal; width: 1.7rem; flex: none; text-align: center; font-size: 1rem; }
 .daycard .mcards { gap: 12px; }
 .daycard .mcard, .daycard .mcard.empty, .daycard .mcard.done, .daycard .mcard.hasph { background: transparent; background-image: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; gap: 4px 6px; }
-.daycard .mcard .slcol { padding-left: var(--gut); }
+/* 2026-12-01: 朝ごはん・昼ごはんなどの見出しは、料理の枠の中の一番上に（枠の外に出ていた）。印の列は、見出しの高さの分だけ下げて料理の行にそろえる */
+.daycard { --dhd: 1.75rem; }
+.daycard .dbox .slcol.dhd { display: flex; align-items: center; gap: 4px 6px; flex-wrap: nowrap; height: var(--dhd); margin: 0 -2px 2px; padding: 0; overflow: hidden; white-space: nowrap; }
+.daycard .dbox .slcol.dhd .mkc { margin-left: auto; }
+.daycard .dbox .slcol.dhd { grid-area: auto; align-self: stretch; }
+.daycard .mcard { grid-template-areas: "bd go"; align-items: start; }
+.daycard .mcard .mcgo { align-self: start; margin-top: 8px; }
 .daycard .mc2 { display: flex; align-items: flex-start; gap: 6px; }
-.daycard .pmcol { width: var(--pmw); flex: none; display: grid; padding-top: 7px; }
+.daycard .pmcol { width: var(--pmw); flex: none; display: grid; padding-top: calc(7px + var(--dhd) + 2px); }
 .daycard .pmr { display: flex; height: 1.55rem; align-items: center; }
 .daycard .pmg { display: flex; align-items: center; justify-content: center; width: var(--pmw); height: calc(var(--n) * 1.55rem); box-sizing: border-box; }
 /* 同じ印が続く行は、線で囲まず、その行の範囲の真ん中に印を1つ（2026-11-30 線はやめた） */
@@ -1830,7 +1836,7 @@ function drawMenu() {
         const sik = m === "夜" ? uniqPlans(ps.filter(isSik)) : [];
         const lk = uniq.some(p => { const g = gs.find(x => x.ids.includes(p.id)); return g && lacksOf(g).length; }), done = list.length && list.every(p => p.status === "作った");
         const ph = photoOf(S.day, m), kcOf = i => m === SIKOMI ? 0 : uniq.filter(p => eatsDish(p, i)).reduce((s, p) => s + (isOut(p) ? OUT_EST[m].kcal : +(recipeOf(p.recipeId) || {}).kcal || 0), 0), kc = Math.max(kcOf(1), kcOf(2));
-        return `<button class="mcard s-${m}${list.length ? "" : " empty"}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="slcol"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span><span class="mcbody mc2">${(R => `${R.pm}<span class="dbox">${R.dt || `<span class="mcempty">まだ空き</span>`}`)(mealRowsHtml(uniq, sik))}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
+        return `<button class="mcard s-${m}${list.length ? "" : " empty"}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="mcbody mc2">${(R => `${R.pm}<span class="dbox"><span class="slcol dhd"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span>${R.dt || `<span class="mcempty">まだ空き</span>`}`)(mealRowsHtml(uniq, sik))}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
       }).join("")}</div>
 </section>`;
   bindHead();
