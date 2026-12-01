@@ -654,7 +654,6 @@ dl.kv dd { margin: 0; font-weight: 600; }
 #sbList .nmt { font-size: .95rem; line-height: 1.15; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* 長い名前だけ2行に（切らない） */
 #sbList .nmt .tag { font-size: .62rem; font-weight: 400; vertical-align: middle; }
 #sbList .sbinfo { flex: 1 1 4em; }
-#sbList .sbsub { padding: 2px 8px; font-size: .7rem; flex: none; }
 #sbList .qf input, #sbList .qf select { height: 1.9em; font-size: .9rem; }
 #sbList .qf .qn { width: 4.4em; }
 #sbList .qf.vq .qn { width: 2.4em; }
@@ -2520,8 +2519,9 @@ function openShopInfo(i) {
   const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, g = guessExp(i.name, ""), cat = s ? s.cat : g.cat, ex = s && s.exp && s.exp > today() ? s.exp : g.exp;
   const sq = shopStockQ(i), sx = isNegi(i.name) ? S.stock.find(x => /^長ねぎ/.test(normName(x.name)) && x.exp) : s;
   const rows = [["買う量", buyText(i)], shortText(i) ? ["足りない分", shortText(i)] : null, e.q && e.q !== buyText(i) ? ["入力した量", e.q] : null, ["使う献立", [...new Set(i.when)].join("、")], ["今の在庫", sq ? `${sq}${sx && sx.exp ? `（期限 ${+sx.exp.slice(5, 7)}/${+sx.exp.slice(8)}）` : ""}` : "なし"], ["置き場所", cat || "—"], ["買ったときの期限の目安", `${+ex.slice(5, 7)}/${+ex.slice(8)}（${s && s.exp > today() ? "今の在庫の期限" : `買った日から${g.days}日`}）`]].filter(Boolean);
-  openSheet(`<h2>${esc(i.name)}</h2><dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><button class="btn wide" id="siClose">閉じる</button>`);
+  openSheet(`<h2>${esc(i.name)}</h2><dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><button class="btn ghost wide" id="siSub">🔄 代用する（在庫の物で代わりに）</button><button class="btn wide" id="siClose">閉じる</button>`);
   $("siClose").onclick = () => closeSheet();
+  $("siSub").onclick = () => { closeSheet(); openSubPick(i); };   // 2026-12-01: 代用ボタンは、買い物リストの行からこの画面へ移した（名前を広く出すため）
 }
 // 期限を延ばす・確かめる・捨てるボタン。1品済むごとに done() を呼ぶ（画面を描き直す）
 function expiredBind(root, done) {
@@ -2598,7 +2598,7 @@ function drawStock() {
   $("app").innerHTML = `<div class="stkTop"><div class="h2row"><h2>在庫</h2><div class="btns"><button class="btn ghost" id="foodBtn">💴 食費</button><button class="btn ghost" id="ruleBtn">📜 ルール</button><button class="btn ghost" id="ckBtn">📋 確認</button><button class="btn" id="addBtn">＋ 追加</button></div></div><div class="stkSub">${SUBS.map(([k, l]) => `<button type="button" data-sub="${k}" ${k === sub ? "aria-current" : ""}>${l}</button>`).join("")}</div></div>
     <div id="stkBody">${wasteCard()}
     ${expiredCard()}
-    ${sub === "buy" ? (items.length ? items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span> ` : ""}${esc(i.name)}</button><button type="button" class="chip sbsub" data-i="${n}">代用</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : "" : `<section class="card"><p class="note">買う物はありません</p></section>`) + (() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })() : ""}
+    ${sub === "buy" ? (items.length ? items.length ? `<section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3><button class="chip" id="copy">コピー</button></div><button class="btn ghost wide" id="nbBtn" style="margin:2px 0 6px">🚫 売ってない物がある</button><p class="note">買った物にチェックし、量が違えば直してから「在庫へ」を押すと、まとめて在庫に入ります。</p><ul class="list" id="sbList">${items.map((i, n) => { const s = matchStock(i.name), e = (S.buyEd || {})[i.name] || {}, ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li class="qrow"><label class="bcck"><input type="checkbox" data-i="${n}" ${e.ck ? "checked" : ""}></label><button type="button" class="nmt sbinfo" data-i="${n}">${(lsGet("laterBuy") || {})[i.name] ? `<span class="tag">後で買う</span> ` : ""}${esc(i.name)}</button>${qtyBox(e.q || buyText(i), "q sbq", n, i.name)}</li>`; }).join("")}</ul><div class="grid2" style="margin-top:8px"><button class="btn ghost" id="sbAll">全部選ぶ</button><button class="btn" id="sbGo">在庫へ</button></div></section>` : "" : `<section class="card"><p class="note">買う物はありません</p></section>`) + (() => { const sk = smallShort(gs), l = S.stock.filter(s => sk[s.id] && !sk[s.id].meat), lm = S.stock.filter(s => sk[s.id] && sk[s.id].meat); return (lm.length ? `<p class="note">⚖ 買った量に合わせて、使う料理に均等に分けます: ${lm.map(s => `${esc(s.name)} ${sk[s.id].n}品で1品あたり約${Math.round(sk[s.id].f * 100)}%`).join("、")}</p>` : "") + (l.length ? `<p class="note">🤏 少しだけ足りない物（買わずに、${l.length > 1 ? "それぞれ" : ""}使う料理の量を少しずつ減らします）: ${l.map(s => `${esc(s.name)} ${Math.round(sk[s.id].short)}${sk[s.id].u}不足・${sk[s.id].n}品で約${Math.round((1 - sk[s.id].f) * 100)}%減`).join("、")}</p>` : ""); })() : ""}
     ${sub === "use" ? `    <section class="card"><div class="secthead"><h3>📌 今週使う在庫（${used.length}品）</h3>${period ? `<small>${period}</small>` : ""}</div>
       ${used.length ? byCatUse(used) : `<p class="note">献立で使う在庫はありません</p>`}
       ${missing.length ? `<p class="note red">在庫に無い材料: ${esc(missing.join("、"))}</p>` : ""}
@@ -2623,7 +2623,6 @@ function drawStock() {
     // 食材名をタップすると、必要な量・使う料理・期限の目安などを出す
     sbl.querySelectorAll(".sbinfo").forEach(b => b.onclick = () => openShopInfo(items[+b.dataset.i]));
     // 2026-11-29: 「代用」: 在庫の物を選び、量の対応を入れると、次からその在庫を代わりに使う
-    sbl.querySelectorAll(".sbsub").forEach(b => b.onclick = () => openSubPick(items[+b.dataset.i]));
     $("sbAll").onclick = () => { const all = boxes().every(x => x.ck.checked); boxes().forEach(x => { x.ck.checked = !all; }); keep(); upd(); };
     upd();
     $("sbGo").onclick = async () => {
