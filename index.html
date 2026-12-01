@@ -1543,10 +1543,11 @@ function shopItems(plans, stock) {
     // 「少々」「適量」だけの物（量の数が無い）は、1つ買う（在庫へ入れる時に量が空にならないように）
     { const pkd = !v && (PACKS.find(x => x.re.test(normName(o.name))) || BUY_PACK.find(x => x.re.test(normName(o.name)))), p = pkd && pqAll(o.buy[0])[0]; if (p && (pkd.u === "ml" ? /^(ml|mL)$/.test(p.u) : /^(個|パック)$/.test(p.u)) && p.n > 0) { const n = Math.ceil(p.n / pkd.pack - 1e-6) * pkd.pack; o.need = `${exactNum(p.n)}${p.u}`; o.buy = [`${n}${p.u}`]; o.rest = n - p.n > 1e-6 ? `${exactNum(n - p.n)}${p.u}` : ""; return; } }
     if (!v && !pqAll(o.buy[0]).length) { o.need = o.buy[0] ? `${o.buy[0]}（1つ買う）` : "1つ"; o.buy = ["1個"]; }
-    if (!v) { const pk = packOf(o.name), p = pk && pqAll(sumAmounts(o.buy)).find(x => x.u === pk.u); if (p && p.n > 0) { const n = Math.ceil(p.n / pk.n - 1e-6) * pk.n; o.buy = [`${exactNum(n)}${pk.u}`]; o.need = `${exactNum(Math.round(p.n * 10) / 10)}${pk.u}`; o.rest = n - p.n > 1e-6 ? `${exactNum(Math.round((n - p.n) * 10) / 10)}${pk.u}` : ""; } return; }
+    if (!v) { const pk = learnedPack(o.name) || packOf(o.name), p = pk && pqAll(sumAmounts(o.buy)).find(x => x.u === pk.u); if (p && p.n > 0) { const n = Math.ceil(p.n / pk.n - 1e-6) * pk.n; o.buy = [`${exactNum(n)}${pk.u}`]; o.need = `${exactNum(Math.round(p.n * 10) / 10)}${pk.u}`; o.rest = n - p.n > 1e-6 ? `${exactNum(Math.round((n - p.n) * 10) / 10)}${pk.u}` : ""; } return; }
     const need = vegN(o.name, sumAmounts(o.buy), v); if (!(need > 0)) return;
     // 2026-11-30: 売る単位の決まりが無い物も、1袋・1個・1丁より小さくは買えないので、整数に切り上げる（もやし 3と1/4袋 → 4袋）
-    const d = v.d || 1, up = Math.ceil(need * d - 1e-6) / d, pkd = PACKS.find(x => x.re.test(normName(o.name))), n = v.pack > 0 ? Math.ceil(up / v.pack - 1e-6) * v.pack : pkd ? Math.ceil(up / pkd.pack - 1e-6) * pkd.pack : Math.ceil(up - 1e-6);
+    const lp = learnedPack(o.name), vpk = lp && lp.u === v.u ? lp.n : v.pack > 0 ? v.pack : 0;   // 実際に買った量（覚えた量）を先に使う
+    const d = v.d || 1, up = Math.ceil(need * d - 1e-6) / d, pkd = PACKS.find(x => x.re.test(normName(o.name))), n = vpk > 0 ? Math.ceil(up / vpk - 1e-6) * vpk : pkd ? Math.ceil(up / pkd.pack - 1e-6) * pkd.pack : Math.ceil(up - 1e-6);
     o.buy = [vegFmt(n, v)]; o.need = vegFmt(up, v); o.rest = n - up > 1e-6 ? vegFmt(n - up, v) : "";
   });
   // 2026-11-30: お米は足りない分だけ買わない。前に買った量（記録が無ければ5kg）の袋で買う
@@ -2495,6 +2496,7 @@ function openRules() {
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる",
       "在庫にある物で代われる材料は、在庫の物を使う（買わない）。買い物リストに、代わりに使える物どうしが両方あるときは、片方にまとめて買う（例: 白ごまと黒ごま、片栗粉と強力小麦粉）",
       "朝の納豆は週2回まで、牛乳は週3回まで（1回＝その食事に2人分）",
+      "買い物リストの量を直して在庫に入れた物は、その量をお店で売っている量として覚え、次からその量で買う。その週のうちに半分以上使えるように、使う料理を選ぶ",
       "そのまま食べる物（納豆など）が1つしか残っていないときは、1人だけの分として入れてよい（もう1人は別の物を食べる）。献立では料理名の頭に、食べる人の顔文字が付く。枠の画面で料理ごとに変えられる",
       "火を使う食材（鮭1切れなど）が1つだけのときは、2人で分ける料理に使うか、買い足して2人分にする",
       "「簡単」の枠は火を使わない（レンジ・トースターはOK）",
@@ -2701,6 +2703,11 @@ function drawStock() {
     $("sbGo").onclick = async () => {
       const sel = boxes().filter(x => x.ck.checked); if (!sel.length) return;
       const empty = sel.filter(x => !qtyVal(x.box)); if (empty.length) { alert(`量が空の物があります: ${empty.map(x => x.i.name).join("、")}`); return; }
+      // 2026-12-01: 量を増やして入れた物は、その量を「お店で売っている量」として覚える（同じ単位のときだけ）
+      { const m = buyLearnMap(); let ch = false;
+        sel.forEach(x => { const a1 = pqAll(qtyVal(x.box))[0], a0 = pqAll(buyText(x.i))[0]; const lp0 = learnedPack(x.i.name); if (!a1 || !a0 || a1.u !== a0.u || Math.abs(a1.n - a0.n) < 1e-6) return; if (!(a1.n > a0.n) && !(lp0 && lp0.u === a1.u)) return; if (/^(g|ml|mL)$/.test(a1.u) && !lp0 && a1.n < 50) return;   // 覚えた量より少なく買ったときも、その量に直す
+          const k = kanaN(normName(x.i.name)); if (!(m[k] && +m[k].n === a1.n && m[k].u === a1.u)) { m[k] = { n: a1.n, u: a1.u }; ch = true; } });
+        if (ch) { const v = JSON.stringify(m); S.settings["買う単位の記録"] = v; run("saveSetting", "買う単位の記録", v).catch(() => {}); } }
       // 同じ在庫に当たる物は1つにまとめて足す
       const ups = new Map(), names = [];
       sel.forEach(x => { const add = qtyVal(x.box), hit = matchStock(x.i.name); names.push(x.i.name);
@@ -2970,6 +2977,10 @@ function unitOf(name) {
 }
 // 1週間の量（この倍数で使う・買う）: {u, n}
 const packOf = name => { const v = unitOf(name); return v.pack > 0 ? { u: v.u, n: v.pack } : null; };
+// 2026-12-01: 買い物リストの量を増やして在庫に入れた物は、その量（ツナ缶なら3缶）を「お店で売っている量」として覚える（設定「買う単位の記録」に {名前: {n, u}}）。
+//   次から、その量で買い物リストに出し、その週のうちに半分以上は使えるように献立を組む
+const buyLearnMap = () => { try { return JSON.parse(SET("買う単位の記録") || "{}") || {}; } catch (e) { return {}; } };
+const learnedPack = name => { const m = buyLearnMap(), e = m[kanaN(normName(name))]; return e && +e.n > 0 && e.u ? { u: e.u, n: +e.n } : null; };
 function unitSetHtml(v) {
   v = v || { u: "g", d: 1, pack: 0 };
   return `<div class="grid2 vset"><label>単位<select class="vsU">${VEG_UNITS.map(u => `<option ${v.u === u ? "selected" : ""}>${u}</option>`).join("")}</select></label><label>分けかた（個・袋のとき）<select class="vsD">${[[1, "分けない"], [2, "1/2ずつ"], [4, "1/4ずつ"], [8, "1/8ずつ"]].map(([d, l]) => `<option value="${d}" ${v.d === d ? "selected" : ""}>${l}</option>`).join("")}</select></label></div><label>1週間で使い切りたい量（使うならこの量の倍数で。例: 1 → 1缶・2缶…で、1/2缶にはしない。空なら決まりなし）<input class="vsP" value="${v.pack ? fracText(v.pack) : ""}" placeholder="なし" autocomplete="off"></label>`;
@@ -4711,7 +4722,7 @@ const ingYen = (name, amount) => { const nm = normName(name); if (isRice(name) |
 const recipeYen = r => { const sv = +(r && r.servings) || 2; return ingsOf(r).filter(i => !/^(水|湯|お湯)$/.test(normName(i.name)) && !isOptIng(i.name, String(i.amount || ""), false)).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / sv; };
 const COMMON_ING = /玉ねぎ|たまねぎ|にんじん|人参|じゃがいも|じゃが芋|キャベツ|白菜|大根|ねぎ|もやし|卵|豆腐|牛乳|豚|鶏|牛|ひき肉|鮭|サケ|ザケ|ツナ|ピーマン|しめじ|えのき|しいたけ|きのこ|小松菜|ほうれん草|トマト|きゅうり|食パン|パン|バナナ|納豆|ごはん|ご飯|米|小麦粉|片栗粉|かたくり粉|パン粉|チーズ|バター|ハム|ベーコン|ウインナ|ソーセージ|しょうが|生姜|にんにく|ごま|ちくわ|油揚げ|厚揚げ|わかめ|のり|かつお節|削り節|レモン|なす|かぼちゃ|さつまいも|さつま芋|ブロッコリー|れんこん|ごぼう|チンゲンサイ|青梗菜|水菜|ニラ|にら|豆苗|アボカド|りんご/;
 function rulePlan(tg, keepPlans, opt) {
-  opt = opt || {}; const cw = opt.cw || 1, wish = String(opt.wish || ""), seed = String(opt.seed || ""), must = new Set(opt.mustUse || []), mustDone = new Set(), avoid = new Set(opt.avoid || []);
+  opt = opt || {}; const packWant = new Set(opt.packWant || []), packCnt = new Map(); const cw = opt.cw || 1, wish = String(opt.wish || ""), seed = String(opt.seed || ""), must = new Set(opt.mustUse || []), mustDone = new Set(), avoid = new Set(opt.avoid || []);
   const t0 = today(), Rt = rates(), G = catGroups(), grp = weekGroup();
   const TG = { kcal: (target(1).kcal + target(2).kcal) / 2, p: (target(1).p + target(2).p) / 2 };
   // 設定「苦手」に書いた食材（「、」区切り。「なし」「未記録」などの言葉は読まない）を使う料理は選ばない
@@ -4786,6 +4797,8 @@ function rulePlan(tg, keepPlans, opt) {
     x.sids.forEach(id => { v += expW(stkById.get(id)) * 1.5 / (1 + (stockUse.get(id) || 0)); });
     // 買い足す材料: ほかの料理でも買う物なら少しプラス。ふだん使いの物でないのに1回だけ買う物（冷凍オクラ・ハーブなど）は大きくマイナス
     // 2026-11-30: 希望に書いた食材は、買い足す物でも点を引かない（「鮭」と書いても、買う物なので選ばれなかった）
+    // 2026-12-01: お店で売っている量（覚えた量）で買う物は、その週に半分以上使えるよう、使う料理を2品まで強く選ぶ
+    if (packWant.size) x.buy.forEach(n => { if (packWant.has(n) && (packCnt.get(n) || 0) < 2) v += 6; });
     { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.2 : -3) * wk; }); }   // 希望の料理は、ほかの買い足しも軽く見る
     if (x.book && recent.has(x.id)) v -= 6;
     if (G.get(x.id) === grp) v += 0.5;
@@ -4828,7 +4841,7 @@ function rulePlan(tg, keepPlans, opt) {
   const best = (list, f) => { let bx = null, bv = -Infinity; list.forEach(x => { const v = f(x); if (v > bv) { bv = v; bx = x; } }); return bv > -500 ? bx : null; };
   const all = [...info.values()];
   const mainCnt = {}, pcCnt = {};
-  const commit = (x, d) => { if (!x) return; used.add(x.id); x.sids.forEach(id => { if (must.has(id)) mustDone.add(id); }); wishW.forEach(w => { if (wishHit(w, x)) wishDone[w] = (wishDone[w] || 0) + 1; });   // 2026-11-30: 希望の食材は、副菜・汁物で使っても1回と数える
+  const commit = (x, d) => { if (!x) return; used.add(x.id); x.buy.forEach(n => { if (packWant.has(n)) packCnt.set(n, (packCnt.get(n) || 0) + 1); }); x.sids.forEach(id => { if (must.has(id)) mustDone.add(id); }); wishW.forEach(w => { if (wishHit(w, x)) wishDone[w] = (wishDone[w] || 0) + 1; });   // 2026-11-30: 希望の食材は、副菜・汁物で使っても1回と数える
     if (x.kind === "主菜") { if (x.main) mainCnt[x.main] = (mainCnt[x.main] || 0) + 1; if (x.pc) pcCnt[x.pc] = (pcCnt[x.pc] || 0) + 1; } x.sids.forEach(id => stockUse.set(id, (stockUse.get(id) || 0) + 1)); x.buy.forEach(n => toBuy.set(n, (toBuy.get(n) || 0) + 1));
     if (x.main) dayMains.set(d, (dayMains.get(d) || []).concat(x.main));
     if (x.kind === "主菜") { styles.add(x.pc + "|" + x.t.how + "|" + x.t.fl[0]); styles.add(coreT(x.r.title)); cuCount[x.t.cu] = (cuCount[x.t.cu] || 0) + 1; if (x.pc) dayPC.set(d, (dayPC.get(d) || []).concat(x.pc)); dayFl.set(d, (dayFl.get(d) || []).concat(x.t.fl)); } };
@@ -5085,6 +5098,11 @@ function rulePlanU(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
   const wOf = r => wasteRaw(toPlans(r), end), over = r => /予算をこえています/.test(r.note || "");
   let res = rulePlan(tg, keepPlans, opt), w = wOf(res);
+  // 覚えた量で買う物が、その週に半分も使われないときは、それを使う料理を選びやすくして1回だけ組み直す
+  { const under = r => shopItems(toPlans(r)).filter(i => learnedPack(i.name)).filter(i => { const a = pqAll(i.need || "")[0], b = pqAll((i.buy || [])[0] || "")[0]; return a && b && a.u === b.u && a.n < b.n / 2 - 1e-6; }).map(i => normName(i.name));
+    const u0 = under(res);
+    if (u0.length) { const o2 = { ...opt, packWant: u0 }, r2 = rulePlan(tg, keepPlans, o2), u2 = under(r2), w2 = wOf(r2);
+      if (u2.length < u0.length && w2.length <= w.length && !(over(r2) && !over(res))) { res = r2; w = w2; opt = o2; } } }
   for (let k = 0; k < 2 && w.length; k++) {
     const o2 = { ...opt, mustUse: [...new Set([...(opt.mustUse || []), ...w.map(x => x.s.id)])] }, r2 = rulePlan(tg, keepPlans, o2), w2 = wOf(r2);
     if (w2.length >= w.length || (over(r2) && !over(res))) break;
