@@ -1196,13 +1196,17 @@ function sumAmounts(list) {
   for (const a of list) { const q = pqAll(a)[0]; if (q) by.set(q.u, (by.get(q.u) || 0) + q.n); else if (a) rest.push(a); }
   return [...[...by].map(([u, n]) => fmtUnitNum(n, u) + u), ...new Set(rest)].join(" ＋ ");
 }
+// 2026-12-01: 名前の後ろに加工品の言葉が付いた物は、別の物（ピーナッツ と ピーナッツクリーム、ごま と ごま油、米 と 米粉 など）。
+//   「ピーナッツ」のレシピ（たたきごぼう）が、在庫のピーナッツクリームを使う料理として数えられていた
+const PROC_RE = /^(クリーム|バター|ペースト|ジャム|ソース|オイル|油|ドレッシング|たれ|タレ|ジュース|ミルク|粉|パウダー|チップス|スプレッド)/;
+const procOf = (long, short) => { if (!(long.startsWith(short) && long.length > short.length)) return false; const r = long.slice(short.length); return PROC_RE.test(r) || PROC_RE.source.slice(2, -1).split("|").some(w => r.startsWith(kanaN(w))); };   // 名前はひらがなに直して比べている
 function matchStock(name, stock, noSub) {
   stock = stock || S.stock; const n = normName(name); if (!n || n === "長ねぎ") return null;
   // 名前が違っても、数えかたの一覧で同じ物（トマト水煮 と カットトマト缶、とき卵 と 卵 など）は同じ在庫
   const vb = vegBase(name), same = vb && stock.find(s => { const b = vegBase(s.name); return b && b.name === vb.name && !/^長ねぎ/.test(normName(s.name)); });
   // 2026-11-30: ひらがな・カタカナの違い（鶏モモ肉 と 鶏もも肉、粗びきコショウ と 粗びきこしょう）は同じに見る
   const nk = kanaN(n);
-  return stock.find(s => normName(s.name) === n) || stock.find(s => kanaN(normName(s.name)) === nk) || stock.find(s => { const m = kanaN(normName(s.name)); return m.length >= 2 && nk.length >= 2 && (nk.includes(m) || m.includes(nk)); }) || same || (noSub ? null : (subOf(name, stock) || {}).s) || null;
+  return stock.find(s => normName(s.name) === n) || stock.find(s => kanaN(normName(s.name)) === nk) || stock.find(s => { const m = kanaN(normName(s.name)); return m.length >= 2 && nk.length >= 2 && (nk.includes(m) || m.includes(nk)) && !procOf(m, nk) && !procOf(nk, m); }) || same || (noSub ? null : (subOf(name, stock) || {}).s) || null;
 }
 // 在庫に無い材料の代わりになる在庫（無ければ null）: { s: 在庫, use, amount, note }
 // 2026-11-29: 自分で決めた代用（買い物リストの「代用」から）。設定「代用」に {材料名: {use: 在庫の名前, rn, ru, sn, su}}（レシピの rn ru ＝ 在庫の sn su）。代用の表より先に使う
@@ -1569,7 +1573,7 @@ function draw() {
   $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.stockSort = false; draw(); window.scrollTo(0, 0); });
   $("app").classList.remove("fill"); document.documentElement.classList.remove("lock");
   ({ menu: drawMenu, stock: drawStock, recipes: drawRecipes, tools: drawTools })[S.tab]();
-  fitDay();
+
   jobBanner(); { const f = $("aiFab"); if (f) f.remove(); }
 }
 // 2026-12-01: 日の画面は1画面に収めて縦に動かないようにしているが、黄色い警告が出ている日や品数が多い日は、
@@ -1782,6 +1786,7 @@ async function autoSikomi() {
   sikBusy = false;
 }
 function drawMenu() {
+  fitDay();   // 2026-12-01: 日付を押す・スワイプで日を移るときも（draw を通らないので、ここで見る）
   S.day = S.day || today();
   const ws = weekStartOf(S.day), days = weekDays(ws), we = days[days.length - 1], curWs = weekStartOf(today());
   const gs = planGroups(), ps = S.plans.filter(p => p.date === S.day), dn = dayNut(S.day), t1 = target(1), t2 = target(2);
@@ -1806,8 +1811,8 @@ function drawMenu() {
   $("app").innerHTML = `${head}
     ${dd.length ? `<section class="card jobbn stack"><div><b>📝 献立の案があります（まだ決めていません）</b><small>${+dd[0].slice(5, 7)}/${+dd[0].slice(8)}〜${+dd[dd.length - 1].slice(5, 7)}/${+dd[dd.length - 1].slice(8)} の案</small></div><button class="chip" id="dfShow">見る</button></section>` : ""}
     ${lsGet("buyChk") ? `<section class="card jobbn stack"><div><b>🧾 買った物の確認がまだです</b><small>量の直し・合計金額の入力</small></div><button class="chip" id="bcOpen">開く</button></section>` : ""}
-    ${(l => { if (!l.length) return ""; const xs = new Set([...expiredList(), ...soonList()].map(s => s.id)), need = l.some(x => xs.has(x.s.id)); S.wasteL = l;
-      return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${esc(l.map(x => `${x.s.name} ${x.left}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}）`).join("・"))}</small>${need ? "" : `<small>期限は確認済み。献立で使い切るか選べます</small>`}</div>${need ? `<button type="button" class="chip" id="wasteExp">期限確認</button>` : `<span class="jbtn"><button type="button" class="chip" id="wasteUse">使い切る</button><button type="button" class="chip" id="wasteOk">このまま</button></span>`}</section>`; })(S.tab === "menu" ? wasteRaw().filter(x => !wasteOkd(x)) : [])}
+    ${(l => { if (!l.length) return ""; const xs = new Set([...expiredList(), ...soonList()].map(s => s.id)), need = l.some(x => xs.has(x.s.id)), can = l.some(wasteHasR); S.wasteL = l;
+      return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${esc(l.map(x => `${x.s.name} ${x.left}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}）`).join("・"))}</small>${need ? "" : can ? `<small>期限は確認済み。献立で使い切るか選べます</small>` : `<small>献立に使えるレシピがありません。自分で使うか「このまま」で消せます</small>`}</div>${need ? `<button type="button" class="chip" id="wasteExp">期限確認</button>` : `<span class="jbtn">${can ? `<button type="button" class="chip" id="wasteUse">使い切る</button>` : ""}<button type="button" class="chip" id="wasteOk">このまま</button></span>`}</section>`; })(S.tab === "menu" ? wasteRaw().filter(x => !wasteOkd(x)) : [])}
     ${(l => l.length ? `<section class="card jobbn stack"><div><b>📕 本のレシピではない料理</b><small>${esc(uniqPlans(l).map(p => `${+p.date.slice(5, 7)}/${+p.date.slice(8)}${MEAL_LABEL[p.meal]}「${p.title}」`).join("・"))}</small></div><button class="chip" id="nbOpen" data-d="${l[0].date}" data-m="${l[0].meal === SIKOMI ? "夜" : l[0].meal}">開く</button></section>` : "")(notBookPlans())}
     ${future ? planCardHtml(ws) : ""}
     <section class="card daycard">
@@ -2297,6 +2302,7 @@ document.addEventListener("click", e => { if (e.target.closest("#wasteExp")) exp
 // 2026-12-01: 期限を確認した後も残る「使い切れない食材」: 「使い切る」で期限の日までの献立をその食材を使うように組み直す。
 //   「このまま」は、その量・期限のあいだは黄色い警告に出さない（設定「使い切れない了承」に {在庫id: "期限|量"} で保存。量や期限が変われば、また出る）
 const wasteOkMap = () => { try { return JSON.parse(SET("使い切れない了承") || "{}") || {}; } catch (e) { return {}; } };
+const wasteHasR = x => recipeBook().some(r => ingsOf(r).some(i => (matchStock(i.name) || {}).id === x.s.id));   // その食材を使う、献立に使えるレシピがあるか
 const wasteOkd = x => wasteOkMap()[x.s.id] === x.s.exp + "|" + x.left;
 document.addEventListener("click", async e => {
   if (e.target.closest("#wasteOk")) {
@@ -2308,7 +2314,7 @@ document.addEventListener("click", async e => {
   if (!e.target.closest("#wasteUse")) return;
   const l0 = S.wasteL || []; if (!l0.length) return;
   // 使うレシピが1つも無い物は、組み直しても使えないので、先に知らせる（献立は変えない）
-  const l = l0.filter(x => recipeBook().some(r => ingsOf(r).some(i => (matchStock(i.name) || {}).id === x.s.id)));
+  const l = l0.filter(wasteHasR);
   if (!l.length) { alert(`${l0.map(x => x.s.name).join("、")}を使うレシピがありません。献立は変えずにおきます。使わないなら「このまま」を押してください`); return; }
   const end = l.reduce((m, x) => x.s.exp > m ? x.s.exp : m, today());
   const fut = S.plans.filter(p => notYet(p) && p.date >= today() && !isOut(p)), slots = new Set();
