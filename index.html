@@ -1144,6 +1144,10 @@ ING_SUB["白だし"] = [{ use: "和風だし顆粒", amount: "白だし大さじ
 const GOMA_I = ["いり白ごま", "いり黒ごま", "白いりごま", "黒いりごま", "炒り白ごま", "炒り黒ごま", "白炒りごま", "黒炒りごま", "白ごま", "黒ごま", "いりごま"], GOMA_S = ["すり白ごま", "すり黒ごま", "白すりごま", "黒すりごま", "すりごま", "半ずり白ごま"];
 [GOMA_I, GOMA_S].forEach(g => g.forEach(n => { ING_SUB[n] = g.filter(x => x !== n).map(x => ({ use: x, amount: "同量", note: "白ごまと黒ごまはどちらでもよい" })); }));
 ["わかめ", "生わかめ", "塩蔵わかめ"].forEach(n => { ING_SUB[n] = ["乾燥わかめ", "カットわかめ"].map(x => ({ use: x, amount: "わかめ（生・塩蔵・戻したもの）8g＝乾燥わかめ1g", note: "乾燥わかめは水で戻して使う" })); });
+//   薄口醤油: ふつうの醤油で同じ量（色が少し濃くなる）。鰹節: 書き方（鰹節・かつお節・カツオ節・削り節）は同じ物
+["薄口醤油", "薄口しょうゆ", "うすくち醤油", "うすくちしょうゆ", "淡口醤油", "淡口しょうゆ", "うす口しょうゆ", "うす口醤油"].forEach(n => { ING_SUB[n] = [{ use: "醤油", amount: "同量", note: "色が少し濃くなる" }, { use: "しょうゆ", amount: "同量", note: "色が少し濃くなる" }]; });
+const KATSUO = ["鰹節", "かつお節", "カツオ節", "削り節", "けずり節", "かつおぶし", "花かつお", "おかか"];
+KATSUO.forEach(n => { ING_SUB[n] = KATSUO.filter(x => x !== n).map(x => ({ use: x, amount: "同量", note: "" })); });
 ING_SUB["乾燥わかめ"] = [{ use: "カットわかめ", amount: "同量", note: "" }]; ING_SUB["カットわかめ"] = [{ use: "乾燥わかめ", amount: "同量", note: "" }];
 // 買い物リストでの名前・量: ごまは白黒まとめて1行、わかめは乾燥わかめの量に直す（戻したもの8g＝乾燥1g）
 const shopCanon = (name, buy) => {
@@ -1152,6 +1156,7 @@ const shopCanon = (name, buy) => {
   if (GOMA_S.includes(n)) return { name: "すりごま（白か黒）", buy };
   if (/^(わかめ|生わかめ|塩蔵わかめ)$/.test(n)) { const p = pqAll(buy).find(x => x.u === "g"); return { name: "乾燥わかめ", buy: p ? `${Math.max(1, Math.ceil(p.n / 8 * 2) / 2)}g` : "" }; }
   if (n === "カットわかめ") return { name: "乾燥わかめ", buy };
+  if (KATSUO.includes(n)) return { name: "鰹節", buy };
   return null;
 };
 const isNegi = t => /^長ねぎ/.test(normName(t));
