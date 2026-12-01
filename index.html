@@ -760,6 +760,8 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .daycard .pmr { display: flex; height: var(--rh); align-items: center; }
 .daycard .pmg { display: flex; align-items: center; justify-content: center; width: var(--pmw); height: calc(var(--n) * var(--rh)); box-sizing: border-box; }
 /* 同じ印が続く行は、線で囲まず、その行の範囲の真ん中に印を1つ（2026-11-30 線はやめた） */
+.daycard .pmcol.abs { position: relative; display: block; padding-top: 0; align-self: stretch; }
+.daycard .pmcol.abs .pmg { position: absolute; left: 0; }
 .daycard .pmg .pm { width: 1.7rem; text-align: center; font-style: normal; font-size: .95rem; }
 .daycard .pmg .pm.both { width: auto; }
 .daycard .dbox .dt.mcsik { font-size: .8rem; color: var(--accent); }
@@ -1754,8 +1756,18 @@ function fitDay() {
     for (const lv of ["cmp1", "cmp2", "cmp3"]) { if (!over()) return; app.classList.add(lv); }
     if (over()) { document.documentElement.classList.remove("lock"); app.classList.remove("fill"); }
   };
-  requestAnimationFrame(run1); setTimeout(run1, 300);
+  requestAnimationFrame(() => { run1(); alignPm(); }); setTimeout(() => { run1(); alignPm(); }, 300);
 }
+// 2026-12-01: 左の印を、料理の行と同じ高さに置く（行の高さは、料理名の長さ・字の大きさで変わるので、描いたあとに測る）
+function alignPm() {
+  document.querySelectorAll("#app .daycard .mcard").forEach(card => {
+    const col = card.querySelector(".pmcol"), rows = [...card.querySelectorAll(".dt")]; if (!col) return;
+    const gs = [...col.children]; if (gs.length !== rows.length) return;
+    col.classList.add("abs"); const t0 = col.getBoundingClientRect().top;
+    gs.forEach((g, i) => { const r = rows[i].getBoundingClientRect(); g.style.top = (r.top - t0) + "px"; g.style.height = r.height + "px"; });
+  });
+}
+window.addEventListener("resize", () => requestAnimationFrame(alignPm));
 // 横向きから縦に戻したとき、ずれた表示（はみ出し・拡大のまま）を直す
 let lastW = innerWidth;
 const fixRotate = () => { if (Math.abs(innerWidth - lastW) < 40) return; lastW = innerWidth; setTimeout(() => {
@@ -1905,7 +1917,8 @@ function mealRowsHtml(uniq, sik) {
   const rows = uniq.map((p, i) => ({ i, m: mk(p), t: isOut(p) ? `<span class="dt dout">🍽 外食 <span class="tag">食後に内容を入力</span></span>` : `<span class="dt">${esc(p.title)}</span>` }))
     .concat(sik.map((p, i) => ({ i: 1000 + i, m: { a: "🍳", b: "🍳", k: "🍳|🍳", h: `<i class="pm both">🍳</i>` }, t: `<span class="dt mcsik">🥒 ＋仕込み: ${esc(p.title)}${p.status === "作った" ? ` <span class="tag">済</span>` : ""}</span>` })))
     .sort((x, y) => o(x.m.a) - o(y.m.a) || o(x.m.b) - o(y.m.b) || x.i - y.i);
-  const gs = []; rows.forEach(r => { const g = gs[gs.length - 1]; if (g && g.k === r.m.k) g.n++; else gs.push({ k: r.m.k, h: r.m.h, n: 1 }); });
+  // 2026-12-01: 印は料理1行に1つ。位置は描いたあとに、その行の高さに合わせる（alignPm）
+  const gs = rows.map(r => ({ k: r.m.k, h: r.m.h, n: 1 }));
   return { pm: `<span class="pmcol">${gs.map(g => `<span class="pmg${g.n > 1 ? " multi" : ""}" style="--n:${g.n}">${g.h}</span>`).join("")}</span>`, dt: rows.map(r => r.t).join("") };
 }
 // 1行分の印: 2人とも同じなら真ん中に1つ、違えば人1・人2の順に
