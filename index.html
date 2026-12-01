@@ -2665,7 +2665,7 @@ function expiredGate() {
 // --- 在庫（買う物があるときは、一番上に買い物リスト） ---
 // 2026-12-01: 期限までに使い切れない食材の黄色い警告は、在庫タブに出す（献立タブから移した）
 // 2026-12-01: 期限までに使い切れない食材は、「どの日のどの副菜を、本のどの料理に替えれば使い切れるか」を先に確かめて、確かめられた物だけ出す。
-//   （「使い切る」を押しても組めず、そのまま食べてとしか言えない物まで出していた）。使い道が無い物・少しだけ（30g未満）の物は出さない
+//   （「使い切る」を押しても組めず、そのまま食べてとしか言えなかった）。入れ替えで使い切れない物も、隠さずにそう書いて出す（wasteCard）
 function wasteFixes(l) {
   const t = today(), used = new Set(S.plans.filter(p => p.date >= t).map(p => p.recipeId)), out = [];
   const allStock = r => ingsOf(r).every(i => /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), isSeasN(normName(i.name))) || (m => m && hasQty(m))(matchStock(i.name)));
@@ -2683,11 +2683,15 @@ function wasteFixes(l) {
   return out;
 }
 const wasteCard = () => (l => { if (!l.length) return ""; const xs = new Set([...expiredList(), ...soonList()].map(s => s.id)), need = l.some(x => xs.has(x.s.id));
-  if (need) return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${esc(l.map(x => `${x.s.name} ${x.left}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}）`).join("・"))}</small></div><button type="button" class="chip" id="wasteExp">期限確認</button></section>`;
+  const nm = x => `${esc(x.s.name)} ${esc(x.left)}（${+x.s.exp.slice(5, 7)}/${+x.s.exp.slice(8)}まで）`;
+  if (need) return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b><small>${l.map(nm).join("・")}</small></div><button type="button" class="chip" id="wasteExp">期限確認</button></section>`;
   const key = JSON.stringify([S.plans.map(p => p.id + p.recipeId + p.status).join(), S.stock.map(x => x.id + x.qty).join(), l.map(x => x.s.id + x.left).join()]);
   if (S.wasteFxKey !== key) { S.wasteFx = wasteFixes(l); S.wasteFxKey = key; }   // 計算は重いので、献立・在庫が変わった時だけ
-  const fx = S.wasteFx; if (!fx.length) return "";
-  return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b>${fx.map((f, i) => `<small>${esc(f.x.s.name)} ${esc(f.x.left)}（${+f.x.s.exp.slice(5, 7)}/${+f.x.s.exp.slice(8)}まで）: ${fmtDay(f.p.date)}${MEAL_LABEL[f.p.meal]}の「${esc(f.p.title)}」を「${esc(f.r.title)}」にすると使い切れます <button type="button" class="chip" data-wfix="${i}">入れ替える</button></small>`).join("")}</div></section>`; })(wasteRaw().filter(x => !wasteOkd(x)));
+  // 2026-12-01: 使い切れない物は隠さない（隠すと在庫が残ったまま傷む）。入れ替えで使い切れる物は［入れ替える］、献立では使えない物は、そう書いて［使った］［このまま］
+  const fx = S.wasteFx, fxIds = new Set(fx.map(f => f.x.s.id)), rest = l.filter(x => !fxIds.has(x.s.id)); S.wasteL = rest;
+  return `<section class="card jobbn stack"><div><b>🥕 期限までに使い切れない食材</b>${fx.map((f, i) => `<small>${nm(f.x)}: ${fmtDay(f.p.date)}${MEAL_LABEL[f.p.meal]}の「${esc(f.p.title)}」を「${esc(f.r.title)}」にすると使い切れます <button type="button" class="chip" data-wfix="${i}">入れ替える</button></small>`).join("")}${rest.map(x => `<small>${nm(x)}: 本のレシピで、今の在庫だけで作れて使い切れる料理がありません。料理に足して使うか、そのまま食べてください <button type="button" class="chip" data-wused="${esc(x.s.id)}">使った</button></small>`).join("")}</div>${rest.length ? `<span class="jbtn"><button type="button" class="chip" id="wasteOk">このまま</button></span>` : ""}</section>`; })(wasteRaw().filter(x => !wasteOkd(x)));
+document.addEventListener("click", async e => { const b = e.target.closest("[data-wused]"); if (!b) return; const st = S.stock.find(x => x.id === b.dataset.wused); if (!st) return;
+  busy(true, "在庫から消しています…"); try { const { _row, ...o } = st; await run("saveStock", [{ ...o, qty: OUT }]); await load(); draw(); } catch (x) { alert(x.message); } busy(false); });
 document.addEventListener("click", async e => { const b = e.target.closest("[data-wfix]"); if (!b) return; const f = (S.wasteFx || [])[+b.dataset.wfix]; if (!f) return;
   busy(true, "入れ替えています…"); try { await run("savePlans", f.rows.map(q => { const { _row, ...o } = q; return { ...o, recipeId: f.r.id, title: f.r.title }; })); await load(); draw(); } catch (x) { alert(x.message); } busy(false); });
 function drawStock() {
