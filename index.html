@@ -1417,7 +1417,8 @@ function sumAmounts(list) {
 // 2026-12-01: 名前の後ろに加工品の言葉が付いた物は、別の物（ピーナッツ と ピーナッツクリーム、ごま と ごま油、米 と 米粉 など）。
 //   「ピーナッツ」のレシピ（たたきごぼう）が、在庫のピーナッツクリームを使う料理として数えられていた
 const PROC_RE = /^(クリーム|バター|ペースト|ジャム|ソース|オイル|油|ドレッシング|たれ|タレ|ジュース|ミルク|粉|パウダー|チップス|スプレッド|胡椒|こしょう|コショウ|果汁|酢|茶)/;   // 2026-12-02: ゆず と ゆず胡椒 は別の物
-const procOf = (long, short) => { if (!(long.startsWith(short) && long.length > short.length)) return false; const r = long.slice(short.length); return PROC_RE.test(r) || PROC_RE.source.slice(2, -1).split("|").some(w => r.startsWith(kanaN(w))); };   // 名前はひらがなに直して比べている
+// 2026-12-02: 大根の葉 と 大根 は別の物（店の大根は葉が切ってあることが多い）。かぶ・セロリの葉は付いて売られているので、そのまま
+const procOf = (long, short) => { if (!(long.startsWith(short) && long.length > short.length)) return false; const r = long.slice(short.length); if (/^(大根|だいこん)$/.test(short) && /^の?葉/.test(r)) return true; return PROC_RE.test(r) || PROC_RE.source.slice(2, -1).split("|").some(w => r.startsWith(kanaN(w))); };   // 名前はひらがなに直して比べている
 // 2026-12-01: 生のトマト・コーンと、缶詰め（カットトマト缶・トマト水煮・コーン缶）は別の物（生トマト2個の料理が、在庫のトマト缶を使う料理と数えられ、缶が残っていた）
 const CANNED_RE = /缶|水煮|ホール|カット|クリーム/, canKind = n => /トマト|コーン/.test(n) && !/ケチャップ|ジュース|ソース|ペースト|ピューレ|ミニ|プチ/.test(n) ? (CANNED_RE.test(n) ? "can" : "raw") : "";
 const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && !!y && x !== y; };
