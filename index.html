@@ -5982,6 +5982,8 @@ function todayBtns(root) {
 new MutationObserver(() => todayBtns()).observe(document.body, { childList: true, subtree: true }); todayBtns();
 testBar(); if (TEST) document.title = "🧪 " + document.title;
 try { const c = JSON.parse(localStorage.getItem(DATA_KEY) || "null"); if (c) { WQ.forEach(op => wqApply(c, op.fn, op.a)); Object.assign(S, c); S.stale = true; draw(); showStale(true); } } catch (e) { S.stale = false; }
+// 2026-12-02: 残っている献立の案は、作ってから12時間たったら捨てる（前の日の古い案を「決める」で取り込み、献立が1週間分ふえていた）
+{ const k0 = lsGet("draftKeep"), t0 = k0 && k0.draft ? +String(k0.draft.jobId || "").replace(/^\D+/, "") : 0; if (k0 && (!t0 || Date.now() - t0 > 12 * 3600e3)) { try { localStorage.removeItem("draftKeep"); } catch (e) {} } }
 { const k = lsGet("draftKeep"); if (k && k.draft && !S.draft) { S.draft = k.draft; S.applied = k.draft.jobId; const c = k.ctx || {}; S.slotSel = S.slotSel || c.slotSel; S.rbWish = S.rbWish || c.rbWish || ""; S.dealText = S.dealText || c.dealText || ""; S.tab = "menu"; } }
 { const f = lsGet("jobFail"); if (f) S.jobFail = f; }
 load().catch(e => { if (S.stale) { const b = $("staleBn"); b.textContent = "最新の内容を読み込めませんでした（前回の内容を表示中）: " + String(e && e.message || e).slice(0, 120); return; } $("app").innerHTML = `<div class="msg">読み込めませんでした: ${esc(e.message)}<br>スプレッドシートで setup() を実行したか確かめてください。</div>`; });
