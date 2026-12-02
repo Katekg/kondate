@@ -2362,7 +2362,7 @@ const spoonG = a => { const m = String(a || "").match(/(大さじ|小さじ|カ�
 function batchRatio(r) {
   const ings = ingsOf(r), names = [...new Set(ings.map(i => (String(i.name).match(BATCH_RE) || [])[1]).filter(Boolean))], ratio = {}, eat = new Set();
   // 「※練りみそは作りやすい分量」と注意書きにある物は、「赤みそ（※練りみそ）」のような行が付け合わせ。食べる分は書いていないので30g
-  const pn = ingNotesOf(r).map(t => (t.match(/^(.+?)は(?:作りやすい|つくりやすい)分量/) || [])[1]).filter(Boolean), pg = {};
+  const pn = ingNotesOf(r).map(t => (t.replace(/^※\s*/, "").match(/^(.+?)は(?:作りやすい|つくりやすい)分量/) || [])[1]).filter(Boolean), pg = {};
   pn.forEach(b => { const mine = ings.filter(i => String(i.name).includes(`（※${b}`)); const tot = mine.reduce((x, i) => x + (ingG(i.name, i.amount) || 0), 0); if (tot > 0) pg[b] = Math.min(1, BATCH_EAT_G / tot); });
   names.forEach(b => {
     const mine = ings.filter(i => String(i.name).startsWith(`〔${b}〕`) || String(i.name).startsWith(`〔${b}・`));
