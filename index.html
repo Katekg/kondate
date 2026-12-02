@@ -1433,7 +1433,9 @@ function subOf(name, stock) {
   return null;
 }
 // 余りそうな在庫: ふだんの代用まででは使えるレシピが無い・量が少なすぎる・期限が2日以内（最後の手段の代用はこの時だけ）
-const leftRisk = s => expSoon(s) || (() => { const v = stockFit(); return v.none.some(x => x.id === s.id) || v.small.some(x => x.s.id === s.id); })();
+//   stockFit の中からまた呼ばれたとき（在庫の当たりを調べている途中）は、最後の手段の代用を使わない（無限にくり返さないため）
+let LR_ = false;
+const leftRisk = s => { if (expSoon(s)) return true; if (LR_) return false; LR_ = true; try { const v = stockFit(); return v.none.some(x => x.id === s.id) || v.small.some(x => x.s.id === s.id); } finally { LR_ = false; } };
 // レシピの材料（「名前：量」の行）
 // 「※…（注）」の行は材料ではなく注意書き（ingNotesOf で別に出す）
 const ingNotesOf = r => String(r && r.ingredients || "").split("\n").map(l => l.trim()).filter(l => /^※/.test(l)).map(l => l.replace(/：[^：]*$/, "").replace(/（注）$/, ""));
