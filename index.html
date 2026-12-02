@@ -1418,7 +1418,8 @@ function sumAmounts(list) {
 //   「ピーナッツ」のレシピ（たたきごぼう）が、在庫のピーナッツクリームを使う料理として数えられていた
 const PROC_RE = /^(クリーム|バター|ペースト|ジャム|ソース|オイル|油|ドレッシング|たれ|タレ|ジュース|ミルク|粉|パウダー|チップス|スプレッド|胡椒|こしょう|コショウ|果汁|酢|茶)/;   // 2026-12-02: ゆず と ゆず胡椒 は別の物
 // 2026-12-02: 大根の葉・切り干し大根 と 大根 は別の物（店の大根は葉が切ってあることが多い）。かぶ・セロリの葉は付いて売られているので、そのまま
-const procOf = (long, short) => { if (/^(大根|だいこん)$/.test(short) && /切り?干|切干/.test(long)) return true; if (!(long.startsWith(short) && long.length > short.length)) return false; const r = long.slice(short.length); if (/^(大根|だいこん)$/.test(short) && /^の?葉/.test(r)) return true; return PROC_RE.test(r) || PROC_RE.source.slice(2, -1).split("|").some(w => r.startsWith(kanaN(w))); };   // 名前はひらがなに直して比べている
+const procOf = (long, short) => { if (/^(大根|だいこん)$/.test(short) && /切り?干|切干/.test(long)) return true; if (/^かぶ$/.test(short) && /めかぶ/.test(long)) return true;   // めかぶ（海藻）は かぶ ではない
+ if (!(long.startsWith(short) && long.length > short.length)) return false; const r = long.slice(short.length); if (/^(大根|だいこん)$/.test(short) && /^の?葉/.test(r)) return true; return PROC_RE.test(r) || PROC_RE.source.slice(2, -1).split("|").some(w => r.startsWith(kanaN(w))); };   // 名前はひらがなに直して比べている
 // 2026-12-01: 生のトマト・コーンと、缶詰め（カットトマト缶・トマト水煮・コーン缶）は別の物（生トマト2個の料理が、在庫のトマト缶を使う料理と数えられ、缶が残っていた）
 const CANNED_RE = /缶|水煮|ホール|カット|クリーム/, canKind = n => /トマト|コーン/.test(n) && !/ケチャップ|ジュース|ソース|ペースト|ピューレ|ミニ|プチ/.test(n) ? (CANNED_RE.test(n) ? "can" : "raw") : "";
 const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && !!y && x !== y; };
@@ -4208,7 +4209,9 @@ function ingState0(name, amount, k) {
   if (/^(水|湯|お湯|熱湯|冷水|酢水|ぬるま湯|氷水)$/.test(normName(name)) || isRice(name)) return { st: "ok" };
   const own = matchStock(name, null, true), n0 = normName(name);
   // 名前の一部だけ合う在庫（だし → 和風だし顆粒）は、代用の書き方があればそちらで出す
-  if (own && (normName(own.name) === n0 || !(subsOf(n0) || []).some(o => !o.last))) return { st: "ok", s: own };
+  // 2026-12-02: 在庫が同じ物の書き方違い（在庫「ホウレンソウ」とレシピ「ほうれん草」など）なら、代用ではなくそのまま使う（「冷凍ほうれん草で代用」と出ていた）
+  const sameKind = own && (normName(own.name) === n0 || kanaN(normName(own.name)) === kanaN(n0) || (vegBase(own.name) && vegBase(name) && vegBase(own.name).name === vegBase(name).name));
+  if (own && (sameKind || !(subsOf(n0) || []).some(o => !o.last))) return { st: "ok", s: own };
   const sb = subOf(name) || (own && subsOf(n0) && !subsOf(n0)[0].last ? { s: own, ...subsOf(n0)[0] } : null); if (sb) return { st: "sub", s: sb.s, sub: { ...sb, amount: dashiSub(n0, sb, scaleAmount(amount, k || 1)) || sb.amount } };
   const nm = normName(name), seas = SPOON_G.some(([re]) => re.test(nm)) || LIQ_RE.test(nm) || /^(塩|砂糖|こしょう)/.test(nm);
   const a = scaleAmount(amount, k || 1), g = (pqAll(withGram(name, a)).find(p => p.u === "g") || {}).n;
