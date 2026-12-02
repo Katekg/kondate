@@ -1674,6 +1674,14 @@ const bookPageMap = () => {
 };
 // 2026-12-02: サイトのレシピ（キッコーマンサイトなど）は、メモの「画像：URL」の写真を、見るときにサイトから読み込む（コピーはしない）
 const bookPageOf = rid => { try { const m = bookPageMap()[rid]; if (!m) { const u = String((recipeOf(rid) || {}).memo || "").match(/画像[：:](https:\/\/[^\s｜）)]+)/); return u ? { url: u[1], file: u[1], slot: -1 } : null; } const [file, sl] = String(m).split(":"); return { file, slot: sl === undefined ? -1 : +sl || 0 }; } catch (e) { return null; } };
+// 2026-12-02: レシピ元をそのまま開くリンク。サイトのレシピはメモの「出典：URL」のページ（手順の写真つき）、
+//   Kindleの本は自分のKindleでその本を開く（ページは開いたあと自分で移る。本の写しはアプリに入れない）
+const BOOK_ASIN = { "一生使える！野菜のおかず事典300": "B089CJXDDB" };
+const srcLinkOf = r => {
+  const m = String((r && r.memo) || "").match(/出典[：:](https:\/\/[^\s｜）)]+)/); if (m) return { url: m[1], label: "🌐 サイトで手順を見る" };
+  const b = bookOf(r), a = b && BOOK_ASIN[b.book]; return a ? { url: "kindle://book?action=open&asin=" + a, label: `📖 Kindleで本を開く${b.page ? "（p." + b.page + "）" : ""}` } : null;
+};
+const srcLinkBtn = (r, style) => { const l = srcLinkOf(r); return l ? `<a class="btn alt" href="${esc(l.url)}"${/^https?:/.test(l.url) ? ' target="_blank" rel="noopener"' : ""} style="display:block;text-align:center;text-decoration:none;${style || ""}">${esc(l.label)}</a>` : ""; };
 // 画像の拡大・縮小（2本指でピンチ、ダブルタップで拡大／元に戻す）。拡大中は指1本でスクロール
 function zoomable(box, img) {
   let s = 1, pin = null, lastTap = 0;
@@ -1700,7 +1708,7 @@ async function showBookPage(rids) {
   const v = $("phv"); let cur = 0; v.onclick = null;
   const paint = async () => {
     const r = recipeOf(rids[cur]), pg = bookPageOf(rids[cur]);
-    v.innerHTML = `<div class="bkpv">${rids.length > 1 ? `<div class="bkpt">${rids.map((id, k) => `<button class="chip${k === cur ? " on" : ""}" data-bk="${k}">${esc((recipeOf(id) || {}).title || "")}</button>`).join("")}</div>` : ""}${(b => b ? `<p class="bkpbook">📖 ${esc(b.book)}${b.page ? `（${esc(String(b.page).replace(/^p?\.?/i, "p."))}）` : ""}${r ? `・${esc(r.title)}` : ""}</p>` : "")(bookOf(r))}<div class="bkpimg"><p class="note" style="color:#fff">レシピ元の画像を読み込んでいます…</p></div><p class="bkpz">2本指で広げると拡大・ダブルタップでも拡大／元に戻す</p><button class="btn ghost bkpx">閉じる</button></div>`;
+    v.innerHTML = `<div class="bkpv">${rids.length > 1 ? `<div class="bkpt">${rids.map((id, k) => `<button class="chip${k === cur ? " on" : ""}" data-bk="${k}">${esc((recipeOf(id) || {}).title || "")}</button>`).join("")}</div>` : ""}${(b => b ? `<p class="bkpbook">📖 ${esc(b.book)}${b.page ? `（${esc(String(b.page).replace(/^p?\.?/i, "p."))}）` : ""}${r ? `・${esc(r.title)}` : ""}</p>` : "")(bookOf(r))}<div class="bkpimg"><p class="note" style="color:#fff">レシピ元の画像を読み込んでいます…</p></div><p class="bkpz">2本指で広げると拡大・ダブルタップでも拡大／元に戻す</p>${srcLinkBtn(r, "margin-bottom:6px")}<button class="btn ghost bkpx">閉じる</button></div>`;
     v.hidden = false;
     v.querySelectorAll("[data-bk]").forEach(b => b.onclick = e => { e.stopPropagation(); cur = +b.dataset.bk; paint(); });
     v.querySelector(".bkpx").onclick = e => { e.stopPropagation(); v.hidden = true; v.innerHTML = ""; };
@@ -3534,6 +3542,7 @@ function openRecipe(id) {
     <p class="meta">${esc(kindOf(r))}${b ? `・📖 ${esc(b.book)}${b.page ? " p." + esc(b.page) : ""}` : "・本以外"}${r.servings ? `・${esc(r.servings)}人分` : ""}${+r.kcal ? `・1人分 ${Math.round(+r.kcal)}kcal${r.p !== "" && r.p != null ? `（P${esc(r.p)}・F${esc(r.f)}・C${esc(r.c)}g）` : ""}` : ""}${r.keepDays ? `・日持ち${esc(r.keepDays)}日` : ""}</p>
     ${memo ? `<p class="note">${esc(memo)}</p>` : ""}
     ${bookPageOf(r.id) ? `<button class="btn alt" id="rBook" style="margin:4px 0">🖼 レシピ元の画像を見る</button>` : ""}
+    ${srcLinkBtn(r, "margin:4px 0")}
     <h3>材料</h3><ul class="list">${ings.map(i => { const sb = !matchStock(i.name, null, true) && subOf(i.name); return `<li><span class="nm">${esc(i.name)}${sb ? `<small>🔄 在庫の${esc(sb.use)}で代用${sb.amount ? `（${esc(sb.amount)}）` : ""}${sb.note ? `。${esc(sb.note)}` : ""}</small>` : ""}</span><span>${esc(i.amount)}</span></li>`; }).join("") || "<li>（なし）</li>"}</ul>
     ${ingNotesOf(r).map(n => `<p class="note">※${esc(n.replace(/^※/, ""))}</p>`).join("")}
     ${steps.length ? `<h3>作り方</h3><ol>${steps.map(s => `<li>${esc(stepNo(s))}</li>`).join("")}</ol>` : ""}
