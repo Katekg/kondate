@@ -3037,7 +3037,9 @@ function openRules() {
 // 2026-11-27: 在庫の調味料・粉物・乾物が、本のレシピで使えるか（代用も含む）。
 // none: どのレシピでも使えない物（残る食材で黄色く囲う）。small: 量が少なすぎて、使うどのレシピにも足りない物（期限内に買い足して使い切る）
 let SF_ = null;
-function stockFit() {
+// 2026-12-02: 残る食材は、ふだんの代用までで調べる（最後の手段の代用はこの結果を見て使うので、ここでは使わない）
+function stockFit() { const lr = LR_; LR_ = true; try { return stockFit0(); } finally { LR_ = lr; } }
+function stockFit0() {
   const key = S.stock.map(s => s.id + s.qty).join(",") + "|" + (S.recipes || []).length; if (SF_ && SF_.key === key) return SF_.v;
   const book = recipeBook().filter(bookOf), daily = new Set(dailyItems().map(it => normName(it.name))), v = { none: [], small: [] };
   // 2026-11-27: 材料名ごとに1回だけ在庫と照らす（在庫ごとに全レシピを回すと、初めて在庫タブを開くときに十数秒かかっていた）
