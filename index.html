@@ -1130,9 +1130,13 @@ function niceNum(v) {
 }
 const fmtUnitNum = (n, u) => /^(g|mL|ml|cc)$/i.test(u) ? String(Math.round(n)) : /^(kg|L)$/i.test(u) ? String(Math.round(n * 10) / 10) : niceNum(n);
 const exactNum = n => String(+(+n).toFixed(3));
-function scaleAmount(text, k) {
+// 2026-12-02: 半端に切り分けられない物（にんにく・しょうがの「かけ・片」、魚の「切れ・尾」、卵の「個」）は、1つ単位に切り上げる（「3/4かけ」と出ていた）
+const WHOLE_U = /^\s*(かけ|片|切れ|尾|粒)/;
+function scaleAmount(text, k, name) {
   if (k === 1) return toFrac(text);
-  return String(text).replace(/(\d+)と(\d+)\/(\d+)|(\d+(?:\.\d+)?)(?:\/(\d+))?/g, (m, w, fn, fd, n, d) => niceNum((w !== undefined ? +w + fn / fd : (d ? n / d : +n)) * k));
+  const egg = /卵|たまご|玉子/.test(String(name || "")) && !/黄|白|うずら/.test(String(name || ""));
+  return String(text).replace(/(\d+)と(\d+)\/(\d+)|(\d+(?:\.\d+)?)(?:\/(\d+))?/g, (m, w, fn, fd, n, d, off, str) => { const v = (w !== undefined ? +w + fn / fd : (d ? n / d : +n)) * k, rest = str.slice(off + m.length);
+    return WHOLE_U.test(rest) || (egg && /^\s*個/.test(rest)) ? String(Math.max(1, Math.ceil(v - 1e-6))) : niceNum(v); });
 }
 function scaleExact(a, k) { const q = pqAll(a); if (!q.length) return scaleAmount(a, k); return q.map((p, i) => i ? `(${exactNum(p.n * k)}${p.u})` : `${exactNum(p.n * k)}${p.u}`).join(""); }
 const partK = () => 1;   // 長ねぎの青い部分・白い部分は、在庫も部分ごとに持つので半分にしない
@@ -1478,9 +1482,9 @@ function availableQty(s, res) {
 const GARNISH_RE = /パセリ|ピンクペッパー|木の芽|パクチー|香菜|ミント|ディル|チャービル|セルフィーユ|クレソン|ローズマリー|タイム|バジル|小ねぎ|万能ねぎ|青ねぎ|三つ葉|貝割れ|かいわれ|白ごま|黒ごま|いりごま|糸とうがらし|フライドオニオン|粉チーズ/;
 const isOptIng = (name, amt, seas) => /あれば|好みで|お好み|飾り|トッピング/.test(name + " " + amt) || (GARNISH_RE.test(name) && /少量|少々|適量|適宜|好み|^$/.test(amt)) || (!seas && /^(少量|少々)/.test(amt));
 function stockLack(x, k, res, stock) {
-  const nm = normName(x.name), amt = String(scaleAmount(x.amount, k) || "").trim();
+  const nm = normName(x.name), amt = String(scaleAmount(x.amount, k, x.name) || "").trim();
   if (!nm || /^(水|湯|お湯|熱湯)$/.test(nm) || /^(少々|適量|適宜|お好み|ひとつまみ)/.test(amt)) return null;
-  const sq = spoonQ(x.name, scaleAmount(x.amount, k * partK(x.name))), s = matchStock(x.name, stock), seas = !!sq || !!isSeas(s);
+  const sq = spoonQ(x.name, scaleAmount(x.amount, k * partK(x.name), x.name)), s = matchStock(x.name, stock), seas = !!sq || !!isSeas(s);
   // 2026-11-27: 飾り・省いてよい材料（パセリ少量・あれば・好みで など）は、在庫に無ければ省く。買い物リストにも載せない
   if ((!s || s.qty === OUT) && isOptIng(x.name, amt, seas)) return null;
   if (!s || s.qty === OUT) return { red: "在庫なし", buy: sq ? spoonBuy(x.name, sq) : scaleExact(x.amount, k * partK(x.name)), seas };
@@ -1982,7 +1986,7 @@ async function autoSikomi() {
   const done = (() => { try { return JSON.parse(SET("仕込み自動") || "{}") || {}; } catch (e) { return {}; } })(), mine = done[ws] || [];
   if (mine.length) return;   // 2026-12-02: 自動で入れる仕込みは週1つまで（同じ日に2つ入っていた）
   // 2026-12-01: 仕込みも、本のレシピだけ（本にない「大根の甘酢漬け」が入っていた）。本の漬物・ピクルス・なます（日持ち3日以上の副菜）から選ぶ
-  const cands = (S.recipes || []).filter(r => bookOf(r) && (/仕込み用/.test(r.memo || "") || (/漬|ピクルス|なます/.test(r.title) && kindOf(r) === "副菜" && (+r.keepDays || 0) >= 3)) && !stockOutOf(r) && !mine.includes(r.id) && !S.plans.some(p => p.recipeId === r.id && p.date >= ws && p.date <= we));
+  const cands = (S.recipes || []).filter(r => bookOf(r) && (/仕込み用/.test(r.memo || "") || (/漬|ピクルス|なます/.test(r.title) && kindOf(r) === "副菜" && (+r.keepDays || 0) >= 3)) && (+r.keepDays || 0) <= 7 && !stockOutOf(r) && !mine.includes(r.id) && !S.plans.some(p => p.recipeId === r.id && p.date >= ws && p.date <= we));
   if (!cands.length) return;
   const lefts = leftovers(S.plans.filter(p => p.date >= today()), we), res = reservations(planGroups());
   // 残る量が、仕込みのレシピの量（白菜1/8株など）以上あるか。野菜は野菜の単位にそろえて比べる
@@ -1993,12 +1997,18 @@ async function autoSikomi() {
     if (!lefts.some(y => y.s.id === st.id)) return false;
     const lk = stockLack({ name: main.name, amount: main.amount }, 1, res); return !(lk && lk.red); });
   if (!r) return;
-  // 夜ごはんを作る日（外食・作り置きだけの日は除く）で、翌日・翌々日もこの週の中の日
-  const day = weekDays(ws).filter(d => (d > today() || (d === today() && new Date().getHours() < 15)) && shiftDay(d, 2) <= we && !S.plans.some(p => isSik(p) && p.date === d)).find(d => { const l = S.plans.filter(p => p.date === d && p.meal === "夜"); return l.length && !l.some(isOut) && l.some(p => !isLo(p)); });
+  // 2026-12-02: 仕込みは週の初め（今日以降で一番早く夜ごはんを作る日）に入れ、その週のうちに食べきる量だけ作る。
+  //   食べるのは、仕込みの翌日から日持ちの日数の中で、週末までの夜ごはん（2人分ずつ）。余る野菜の量で足りる回数まで
+  const keep = Math.max(1, +r.keepDays || 3), cookDay = d => { const l = S.plans.filter(p => p.date === d && p.meal === "夜"); return l.length && !l.some(isOut) && l.some(p => !isLo(p)); };
+  const day = weekDays(ws).filter(d => (d > today() || (d === today() && new Date().getHours() < 15)) && d < we && !S.plans.some(p => isSik(p) && p.date === d)).find(cookDay);
   if (!day) return;
+  let eat = weekDays(ws).filter(d => d > day && d <= we && d <= shiftDay(day, keep) && (l => l.length && !l.some(isOut))(S.plans.filter(p => p.date === d && p.meal === "夜")));
+  { const main = ingsOf(r)[0], st = main && matchStock(main.name), v = st && vegOf(normName(st.name));
+    if (v) { const per = vegN(st.name, main.amount, v) / (+r.servings || 2) * 2, left = vegN(st.name, st.qty, v) - (res[st.id] || []).reduce((t, y) => t + (vegN(st.name, y.amount, v) || 0), 0); if (per > 0) eat = eat.slice(0, Math.max(0, Math.floor(left / per + 1e-6))); } }
+  if (!eat.length) return;
   sikBusy = true;
   try {
-    const ps = [{ id: "", date: day, meal: SIKOMI, title: r.title, recipeId: r.id, people: "1", leftover: "", status: "予定" }, ...[[shiftDay(day, 1), "夜"], [shiftDay(day, 2), "朝"]].map(([x, mm]) => ({ id: "", date: x, meal: mm, title: r.title, recipeId: r.id, people: "2", leftover: "TRUE", status: "予定" }))];
+    const ps = [{ id: "", date: day, meal: SIKOMI, title: r.title, recipeId: r.id, people: "1", leftover: "", status: "予定" }, ...eat.map(x => ({ id: "", date: x, meal: "夜", title: r.title, recipeId: r.id, people: "2", leftover: "TRUE", status: "予定" }))];
     done[ws] = [...mine, r.id]; Object.keys(done).forEach(k => { if (k < shiftDay(ws, -28)) delete done[k]; });
     const v = JSON.stringify(done); S.settings["仕込み自動"] = v;
     await run("saveSetting", "仕込み自動", v); await run("savePlans", ps); await load();
@@ -2195,7 +2205,7 @@ function openSlot(d, m) {
   const ckC = allC.some(c => c.p.status !== "作った") ? allC.filter(c => c.p.status !== "作った") : allC;
   const lk = [...uniq, ...sikI.uniq].flatMap(p => { const g = gs.find(x => x.ids.includes(p.id)); return g ? lacksOf(g) : []; });
   // 材料の合計（同じ材料は量を足す）
-  const ings = new Map(); cooks.forEach(c => ingsOf(c.r).map(eachFix).forEach(i => { const k = partK(i.name) !== 1 ? i.name : (normName(i.name) || i.name), o = ings.get(k) || { name: i.name, amts: [] }; o.amts.push(scaleAmount(i.amount, c.k * kOf(i.name))); ings.set(k, o); }));
+  const ings = new Map(); cooks.forEach(c => ingsOf(c.r).map(eachFix).forEach(i => { const k = partK(i.name) !== 1 ? i.name : (normName(i.name) || i.name), o = ings.get(k) || { name: i.name, amts: [] }; o.amts.push(scaleAmount(i.amount, c.k * kOf(i.name), i.name)); ings.set(k, o); }));
   const done = list.length && list.every(p => p.status === "作った"), allDone = (list.length || sikI.list.length) && [...list, ...sikI.list].every(p => p.status === "作った");
   // レシピ元の画像（作り置きの料理も含める）
   const bkIds = [...new Set([...uniq, ...sikI.uniq].map(p => p.recipeId).filter(id => id && bookPageOf(id)))];
@@ -2205,7 +2215,7 @@ function openSlot(d, m) {
     <div class="slotacts">${ckC.some(c => stepsOf(c.r).length) ? `<button class="btn alt" id="slCook">${allDone ? "📖 調理を振り返る" : done ? "🥒 仕込みを始める" : "🍳 調理開始"}</button>` : ckC.some(c => ingsOf(c.r).length) && !allDone ? `<button class="btn alt" id="slCook">📦 在庫から引く</button>` : ""}<button class="btn ghost" id="slPhAdd">📷 ${ph ? "写真変更" : "写真追加"}</button>${bkIds.length ? `<button class="btn ghost" id="slBook">🖼 元の画像</button>` : ""}</div>
     ${ph ? `<div class="phbox"><img src="${esc(ph.thumb)}" alt="料理の写真" id="slPh"></div>${ph._pending ? `<small class="note" style="justify-self:end">保存中…</small>` : `<button class="chip" id="slPhDel" style="justify-self:end">写真を消す</button>`}` : ""}
     ${uniq.length ? `<div class="card"><div class="secthead"><span class="dishes">${uniq.map(p => `<span>${whoMark(p)}${esc(p.title)}${isLo(p) ? (orphanLo(p) && p.status !== "作った" ? `<span class="tag lo" style="background:#fde2e2;color:#a33">作っていない作り置き→今作る</span>` : `<span class="tag lo">作り置き</span>`) : ""}${(!isLo(p) || orphanLo(p)) && !isOut(p) && p.status !== "作った" && restDish(recipeOf(p.recipeId)) ? `<span class="tag lo" style="background:#e3e7fb;color:#33448a">🌙 一晩おく・今回は食べない</span>` : ""}${notBookPlans().some(q => q.id === p.id) ? `<span class="tag lo" style="background:#fde2e2;color:#a33">本にない</span>` : ""}</span>`).join("")}</span>${list.some(p => p.status !== "作った") ? `<button class="chip" id="slDel">外す</button>` : ""}</div><p class="note">${m === SIKOMI ? `仕込みです。ここでは食べず、${uniq.map(p => (o => o ? `「${esc(o.name)}」として在庫に入ります（${o.ready ? `${+shiftDay(d, o.ready).slice(5, 7)}/${+shiftDay(d, o.ready).slice(8)}から使える・` : ""}${o.days}日もつ）` : "後の食事の作り置き（副菜）として食べます")(stockOutOf(recipeOf(p.recipeId)))).join("。")}` : ""}${m === SIKOMI ? "" : `${uniq.some(isOut) ? "外食予定（食後に内容を入力）・" : ""}${(so => [1, 2].map(i => so && so !== i ? `${esc(SET("人" + i))} 外食` : `${esc(SET("人" + i))} 約${Math.round(nOf("kcal", i) * sh(i))}kcal・P${Math.round(nOf("p", i) * sh(i))}`).join("／"))(soloOf(d, m))}`}</p>${uniq.some(p => !isOut(p)) && m !== SIKOMI ? `<p class="note" style="margin:6px 0 2px">食べる人</p><div class="seg eatrow">${[[0, "👬"], [1, `${esc(SET("人1"))}だけ`], [2, `${esc(SET("人2"))}だけ`]].map(([v, l]) => `<button class="chip" data-eat="${v}" aria-pressed="${soloOf(d, m) === v}">${l}</button>`).join("")}</div>` : ""}${!soloOf(d, m) && m !== SIKOMI && uniq.some(p => !isOut(p) && p.status !== "作った") ? `<p class="note" style="margin:8px 0 2px">料理ごとに1人だけにする（納豆が1つしか無いときなど）</p>${uniq.filter(p => !isOut(p) && p.status !== "作った").map((p, j) => `<div class="whorow"><span>${esc(p.title)}</span><div class="seg eatrow">${[[0, "👬"], [1, esc(SET("人1"))], [2, esc(SET("人2"))]].map(([v, l]) => `<button class="chip" data-who="${v}" data-wt="${esc(p.title)}" aria-pressed="${dishWho(p) === v}">${l}</button>`).join("")}</div></div>`).join("")}` : ""}${soloOf(d, m) ? `<p class="note">👤 この食事は${esc(soloTag(d, m))}（${soloPeople(soloOf(d, m))}人分の量で作る。もう1人は外食として栄養を数える）</p>` : moriHtml(cooks)}${(l => l.length ? `<p class="note" style="color:var(--alert)">⚠ 同じ日か前後の日に、似た料理があります: ${l.map(([x, y]) => `${x.date === d ? "" : fmtDay(x.date)}${MEAL_LABEL[x.meal]}「${esc(x.title)}」と${y.date === d ? "" : fmtDay(y.date)}${MEAL_LABEL[y.meal]}「${esc(y.title)}」`).join("、")}。どちらかを別の料理に変えるのがおすすめです</p>` : "")(likeOnDay(d).filter(([x, y]) => (x.date === d && x.meal === m) || (y.date === d && y.meal === m)))}${riceNote(d, m)}${stockState(d, m)}</div>` : `<p class="note">まだ空きです。</p>`}
-    ${sikI.uniq.length ? `<div class="card sikcard"><div class="secthead"><h3>🥒 夜ごはんと一緒に仕込む</h3>${sikI.list.some(p => p.status !== "作った") ? `<button class="chip" id="slSikDel">外す</button>` : ""}</div>${sikI.cooks.map(c => `<p><b>${esc(c.p.title)}</b>${c.p.status === "作った" ? `<span class="tag">仕込み済み</span>` : ""}</p><p class="note">今夜は食べません。${(o => o ? `「${esc(o.name)}」として在庫に入ります（${o.ready ? `${+shiftDay(d, o.ready).slice(5, 7)}/${+shiftDay(d, o.ready).slice(8)}から使える・` : ""}${o.days}日もつ）` : (lo => lo.length ? `${lo.map(x => `${x.date === shiftDay(d, 1) ? "明日" : fmtDay(x.date)}の${MEAL_LABEL[x.meal]}`).join("・")}の副菜（作り置き）になります` : "後の食事の副菜（作り置き）になります")(c.chain.filter(x => x.lo)))(stockOutOf(c.r))}。「調理開始」で夜ごはんと一緒に作れます。</p>${ingsOf(c.r).length ? `<ul class="list">${ingsOf(c.r).map(i => `<li><span class="nm">${esc(i.name)}</span><b>${esc(withGram(i.name, scaleAmount(i.amount, c.k)))}</b></li>`).join("")}</ul>` : ""}${stepsOf(c.r).length ? `<ol class="steps">${stepsOf(c.r).map(t => `<li>${esc(scaleSteps(t, c.k))}</li>`).join("")}</ol>` : ""}`).join("")}${sikI.uniq.filter(p => !recipeOf(p.recipeId)).map(p => `<p><b>${esc(p.title)}</b></p>`).join("")}</div>` : ""}
+    ${sikI.uniq.length ? `<div class="card sikcard"><div class="secthead"><h3>🥒 夜ごはんと一緒に仕込む</h3>${sikI.list.some(p => p.status !== "作った") ? `<button class="chip" id="slSikDel">外す</button>` : ""}</div>${sikI.cooks.map(c => `<p><b>${esc(c.p.title)}</b>${c.p.status === "作った" ? `<span class="tag">仕込み済み</span>` : ""}</p><p class="note">今夜は食べません。${(o => o ? `「${esc(o.name)}」として在庫に入ります（${o.ready ? `${+shiftDay(d, o.ready).slice(5, 7)}/${+shiftDay(d, o.ready).slice(8)}から使える・` : ""}${o.days}日もつ）` : (lo => lo.length ? `${lo.map(x => `${x.date === shiftDay(d, 1) ? "明日" : fmtDay(x.date)}の${MEAL_LABEL[x.meal]}`).join("・")}の副菜（作り置き）になります` : "後の食事の副菜（作り置き）になります")(c.chain.filter(x => x.lo)))(stockOutOf(c.r))}。「調理開始」で夜ごはんと一緒に作れます。</p>${ingsOf(c.r).length ? `<ul class="list">${ingsOf(c.r).map(i => `<li><span class="nm">${esc(i.name)}</span><b>${esc(withGram(i.name, scaleAmount(i.amount, c.k, i.name)))}</b></li>`).join("")}</ul>` : ""}${stepsOf(c.r).length ? `<ol class="steps">${stepsOf(c.r).map(t => `<li>${esc(scaleSteps(t, c.k))}</li>`).join("")}</ol>` : ""}`).join("")}${sikI.uniq.filter(p => !recipeOf(p.recipeId)).map(p => `<p><b>${esc(p.title)}</b></p>`).join("")}</div>` : ""}
     ${(() => { // 2026-11-27: 「作った」になった料理だけ聞く
       const rs = uniq.filter(p => p.status === "作った" && !isOut(p) && p.recipeId && p.recipeId !== RICE_AM && p.recipeId !== RICE_LD && recipeOf(p.recipeId)); if (d > today() || !rs.length) return ""; const Rt = rates();
       return `<div class="card"><h3>🍽 食べてみてどうでしたか？</h3><p class="note">献立を組むときの参考にします（「また食べたい」は少し優先し、「いまいち」の料理は選びません）。「また食べたい」でも同じ料理ばかりにはせず、「いまいち」でもこの作り方を避けるだけで、似た料理は出ます。</p>${uniqPlans(rs.map(p => ({ ...p, title: recipeOf(p.recipeId).title }))).map(p => `<div class="raterow"><span>${esc(p.title)}</span><span class="seg">${[["good", "また食べたい"], ["ok", "ふつう"], ["bad", "いまいち"]].map(([v, l]) => `<button data-rid="${esc(p.recipeId)}" data-rv="${v}" aria-pressed="${Rt[p.recipeId] === v}">${l}</button>`).join("")}</span></div>`).join("")}</div>`; })()}
@@ -2390,7 +2400,7 @@ const scaleSteps = (t, k) => k === 1 ? toFrac(t) : String(t).replace(/(大さじ
 function stockRows(cooks) {
   const rows = [];
   cooks.forEach(c => ingsOf(c.r).map(eachFix).forEach(i => {
-    const amt = scaleAmount(i.amount, c.k); if (smallAmt(amt)) return;
+    const amt = scaleAmount(i.amount, c.k, i.name); if (smallAmt(amt)) return;
     // 代用する材料は量の書き方が違うので、自動では引かない（材料を出す画面で残りを直す）
     // 2026-11-29: 自分で決めた代用（量の対応つき）は、代わりの在庫から引く。2026-11-30: 「同量」の代用（塩鮭→秋鮭切り身 など）も引く
     const direct = matchStock(i.name, null, true), us = !direct && userSubs()[normName(i.name)], sb = !direct ? subOf(i.name) : null;
@@ -2567,7 +2577,9 @@ function openRules() {
       "同じ日と、続く日（前の日・次の日）に、似た料理を入れない（主な材料・種類・火を使うかが同じ物。例: 昼にキャロットラペなら、その日の夜と次の日ににんじんサラダは入れない）。作り置きを次の日に食べるのはよい。手で入れたときは、献立と枠の画面に「似た料理あり」と出る",
       "出番の少ない材料（その料理専用の物）は買わない",
       "枠の表示（簡単・レシピ・作り置き）は中身に合わせる",
-      "仕込み（本の漬物・ピクルス・なます）は、今週使い切れずに残る野菜で作れるとき、自動で入れる。本にない料理は入れない（夜ごはんを作る日に。翌日の夜と翌々日の朝の副菜にもなる）。おやつは自分で選ぶ",
+      "量の考え方: 料理は、食べる人数の合計で作る（2人×食べる回数。夜に作って翌日の昼も食べるなら4人分）。本の分量は「作りやすい量」なので、そのまま使わない",
+      "仕込み（本の浅漬け・ピクルス・なますなど、日持ち7日以内）は週の初めに入れ、その週のうちに食べきる量だけ作る（週末までの夜の副菜で食べる回数分。余る野菜で足りる回数まで）。材料が全部在庫にある物だけ。本にない料理や、にんにくの酢漬けのような長く保存する物は自動では入れない。おやつは自分で選ぶ",
+      "にんにく・しょうがの「かけ」、魚の「切れ・尾」、卵の「個」など、半端に分けられない物は1つ単位に切り上げる",
     ]],
     ["⚖ 許容値", [
       `栄養（カロリー・たんぱく質）は目標の${tolNut()}%以上`,
@@ -3637,7 +3649,7 @@ function askServings(cooks, d, m) {
   draw();
 }
 const planPrompt = cooks => `${PLAN_RULES}\n\n【器具】\n${eqText()}\n\n` +
-  cooks.map(c => `【レシピ id=${c.r.id}】${c.r.title}（${c.total}人分）\n材料: ${ingsOf(c.r).map(i => `${i.name} ${scaleAmount(i.amount, c.k)}`).join("、")}\n` + stepsOf(c.r).map((s, i) => `${i + 1}. ${s}`).join("\n")).join("\n\n");
+  cooks.map(c => `【レシピ id=${c.r.id}】${c.r.title}（${c.total}人分）\n材料: ${ingsOf(c.r).map(i => `${i.name} ${scaleAmount(i.amount, c.k, i.name)}`).join("、")}\n` + stepsOf(c.r).map((s, i) => `${i + 1}. ${s}`).join("\n")).join("\n\n");
 const readyPlan = key => { try { const t = (S.cookPlans || {})[key]; return t ? JSON.parse(t) : null; } catch (e) { return null; } };
 // これから作る枠の段取りを、サーバーで先に作っておく（1回に数枠ずつ。AIの無料枠に合わせて、ゆっくり）
 let precooking = false;
@@ -3726,7 +3738,7 @@ function bookPlan(cooks) {
       if (isRice(i.name)) { place.push({ name: i.name, rid: c.r.id, to: "炊" }); return; }
       // 「下味」と「下味・a」のように、同じ下ごしらえの材料は1つの容器にまとめる（肉と下味の調味料を最初から同じ袋に）
       const t0 = ingTag(c.r, i.name), nm = normName(ingBase(c.r, i.name)), tk = t0.split("・"), t = tk.length > 1 && !/^[a-fA-F]$/.test(tk[0]) ? tk[0] : t0;
-      if (t) { if (!tags.has(t)) tags.set(t, { id: mark + t, label: t, words: new Set(), items: [], ings: [] }); const g = tags.get(t); tk.forEach(w => g.words.add(w)); g.words.add(t); g.items.push(ingBase(c.r, i.name)); g.ings.push({ name: i.name, amount: scaleAmount(i.amount, c.k) }); place.push({ name: i.name, rid: c.r.id, to: mark + t }); return; }
+      if (t) { if (!tags.has(t)) tags.set(t, { id: mark + t, label: t, words: new Set(), items: [], ings: [] }); const g = tags.get(t); tk.forEach(w => g.words.add(w)); g.words.add(t); g.items.push(ingBase(c.r, i.name)); g.ings.push({ name: i.name, amount: scaleAmount(i.amount, c.k, i.name) }); place.push({ name: i.name, rid: c.r.id, to: mark + t }); return; }
       // 分け方の無い野菜などはバット（料理ごとに1枚）。生の肉・魚と調味料は、容器に入れずそのまま
       const raw = RAW_RE.test(nm) && !NOT_RAW.test(nm), seas = SPOON_G.some(([re]) => re.test(nm)) || LIQ_RE.test(nm);
       place.push({ name: i.name, rid: c.r.id, to: !raw && !seas && ingState(i.name, i.amount, c.k).st !== "sub" ? "T" + ci : "" });
@@ -3882,7 +3894,7 @@ function mixKind(id) {
   const md = mixDishes(id);
   placed.forEach(x => CK.cooks.filter(c => !md.size || md.has(c)).forEach(c => ingsOf(c.r).forEach(i => {
     if ((CK.prep.book ? i.name !== x.name || c.r.id !== x.rid : normName(i.name) !== normName(x.name)) || /^(水|湯|お湯|熱湯)$/.test(normName(i.name))) return;
-    const a = scaleAmount(i.amount, c.k), sp = spoonMl(a), q = pqAll(sp || a).find(p => /^(ml|mL|cc|g)$/.test(p.u) || conv(p, "ml") != null);
+    const a = scaleAmount(i.amount, c.k, i.name), sp = spoonMl(a), q = pqAll(sp || a).find(p => /^(ml|mL|cc|g)$/.test(p.u) || conv(p, "ml") != null);
     if (q) ml += /^g$/.test(q.u) ? q.n : conv(q, "ml") != null ? conv(q, "ml") : q.n;
   })));
   return ml > 60 ? "小ボウル" : smallKind(id);
@@ -3910,7 +3922,7 @@ function putOutHtml(idx) {
   ingsOf(s.c.r).forEach(g => {
     if (CK.putAt[s.c.r.id + "|" + g.name] !== idx || /^(水|湯|お湯|熱湯)$/.test(normName(g.name)) || isRice(g.name)) return;
     const x = ingState(g.name, g.amount, s.c.k); if (x.st === "skip") return;
-    const p = placeOf(g.name, s.c.r.id), to = placeName(p && p.to), am = cookAmt(withGram(g.name, scaleAmount(g.amount, s.c.k * kOf(g.name)))).main;
+    const p = placeOf(g.name, s.c.r.id), to = placeName(p && p.to), am = cookAmt(withGram(g.name, scaleAmount(g.amount, s.c.k * kOf(g.name), g.name))).main;
     const t = x.st === "sub" ? `${x.sub.use.split("・")[0]}（${ingBase(s.c.r, g.name)}の代用）${x.sub.amount && !/^同量$/.test(x.sub.amount) ? " " + x.sub.amount : ""}` : `${ingBase(s.c.r, g.name)}${am ? " " + am : ""}`;
     if (!groups.has(to)) groups.set(to, []); groups.get(to).push(t);
   });
@@ -3978,7 +3990,7 @@ function drawPrep() {
       $("cStep").querySelectorAll(".pq").forEach(box => { const x = rows[+box.dataset.i], v = qtyVal(box); if (!v) rems.push(x.s.id); else if (v !== x.s.qty) ups.push({ ...x.s, qty: v }); });
       busy(true, "在庫から引いています…", "数秒で終わります");
       // 在庫を引いたら、この枠の献立は「作った」にする（今週使う在庫から外れる）
-      CK.cooks.filter(c => CK.m === SIKOMI || (c.p && isSik(c.p))).forEach(c => { const o = stockOutOf(c.r); if (!o) return; const amt = scaleAmount(o.amount, c.k), old = S.stock.find(x => normName(x.name) === normName(o.name)), exp = shiftDay(today(), o.days);
+      CK.cooks.filter(c => CK.m === SIKOMI || (c.p && isSik(c.p))).forEach(c => { const o = stockOutOf(c.r); if (!o) return; const amt = scaleAmount(o.amount, c.k, o.name), old = S.stock.find(x => normName(x.name) === normName(o.name)), exp = shiftDay(today(), o.days);
         if (old) { const i = ups.findIndex(u => u.id === old.id), base = i >= 0 ? ups[i] : old, nx = { ...base, qty: sumAmounts([base.qty, amt]) || amt, exp }; if (i >= 0) ups[i] = nx; else ups.push(nx); }
         else ups.push({ id: "", name: o.name, qty: amt, cat: "冷蔵室", exp }); });
       try { const ids = CK.d ? S.plans.filter(p => p.date === CK.d && (p.meal === CK.m || (CK.m === "夜" && isSik(p) && CK.cooks.some(c => c.p && c.p.recipeId === p.recipeId))) && p.status !== "作った").map(p => p.id) : []; if (ids.length) await run("markCooked", ids, ups, rems); else { if (ups.length) await run("saveStock", ups); if (rems.length) await run("deleteStock", rems); } await load(); } catch (e) { busy(false); alert(e.message); return; }
@@ -4053,7 +4065,7 @@ function drawCook() {
   ov.style.background = multi ? tintOf(CK.colors[ci]) : ""; ov.style.setProperty("--halo", multi ? tintOf(CK.colors[ci]) : "var(--bg)");
   // 上: 材料（今の手順に出てくる材料は強調）。まとめて作るときは料理ごとに色分け
   const hits = hitNames(s.c, st.text, s.i);
-  $("cIngs").innerHTML = CK.cooks.map((c, j) => `<div class="cgrp${multi && j === ci ? " now" : ""}" style="${multi ? `background:${tintOf(CK.colors[j])}` : ""}"><div class="cih">${multi ? `${j + 1}品目 ` : ""}${esc(c.r.title)}（${c.total}人分）</div><ul>${ingsOf(c.r).map(g => { const b = ingBase(c.r, g.name), tg = ingTag(c.r, g.name), x = ingState(g.name, g.amount, c.k), am = cookAmt(withGram(g.name, scaleAmount(g.amount, c.k * kOf(g.name))));
+  $("cIngs").innerHTML = CK.cooks.map((c, j) => `<div class="cgrp${multi && j === ci ? " now" : ""}" style="${multi ? `background:${tintOf(CK.colors[j])}` : ""}"><div class="cih">${multi ? `${j + 1}品目 ` : ""}${esc(c.r.title)}（${c.total}人分）</div><ul>${ingsOf(c.r).map(g => { const b = ingBase(c.r, g.name), tg = ingTag(c.r, g.name), x = ingState(g.name, g.amount, c.k), am = cookAmt(withGram(g.name, scaleAmount(g.amount, c.k * kOf(g.name), g.name)));
       const sub = x.st === "sub" ? `→ ${x.sub.use.split("・")[0]}${x.sub.amount && !/^同量$/.test(x.sub.amount) ? `（${x.sub.amount}）` : ""}` : "";   // 2026-11-28: 手順中は「在庫なし」は出さない（材料の確認で見ているため）
       return `<li class="${x.st === "skip" ? "skip" : j === ci && hits.has(g.name) ? "hit" : ""}" data-ing="${esc(g.name)}"><span class="ci1"><span class="cin">${esc(b)}${tg ? `<i>${esc(tagWord(tg))}</i>` : ""}</span><b>${x.st === "skip" ? "使わない" : esc(am.main)}${am.sub && x.st !== "skip" ? `<small>${esc(am.sub)}</small>` : ""}</b></span>${sub ? `<span class="ci2${x.st === "sub" ? " sb" : ""}">${esc(sub)}</span>` : ""}${lessTag(g.name) ? `<span class="ci2">${esc(lessTag(g.name))}</span>` : ""}</li>`; }).join("")}</ul></div>`).join("");
   const now = $("cIngs").querySelector(".cgrp.now") || $("cIngs").querySelector("li.hit"); if (now) now.scrollIntoView({ block: "nearest" });
@@ -4166,7 +4178,7 @@ function bookFires(steps) {
     const hs = steps.map((st, j) => ({ st, j })).filter(x => x.st.c === c && PAN_STEP_RE.test(txtOf(x.st)) && !/電子レンジ|レンジ|オーブン|トースター/.test(txtOf(x.st)));
     if (!hs.length) return;
     const t = hs.map(x => txtOf(x.st)).join(" "), fp = /フライパン/.test(t) || (!/なべ|鍋/.test(t) && /いため|炒め|からいり|焼/.test(t));
-    const g = ingsOf(c.r).reduce((n, x) => { const nm = normName(ingBase(c.r, x.name)); if (ingState(x.name, x.amount, c.k).st === "skip" || isRice(x.name) || ((isSeasN(nm) || /^酒$|粉$/.test(nm)) && !/^(だし|水|湯|スープ)/.test(nm))) return n; const a = scaleAmount(x.amount, c.k), q = [...pqAll(a), ...pqAll(withGram(x.name, a)), ...pqAll(spoonQ(x.name, a) || "")], gg = (q.find(p => p.u === "g") || {}).n, ml = (q.find(p => conv(p, "ml") != null) || null); return n + (gg || (ml ? conv(ml, "ml") : 0)); }, 0);
+    const g = ingsOf(c.r).reduce((n, x) => { const nm = normName(ingBase(c.r, x.name)); if (ingState(x.name, x.amount, c.k).st === "skip" || isRice(x.name) || ((isSeasN(nm) || /^酒$|粉$/.test(nm)) && !/^(だし|水|湯|スープ)/.test(nm))) return n; const a = scaleAmount(x.amount, c.k, x.name), q = [...pqAll(a), ...pqAll(withGram(x.name, a)), ...pqAll(spoonQ(x.name, a) || "")], gg = (q.find(p => p.u === "g") || {}).n, ml = (q.find(p => conv(p, "ml") != null) || null); return n + (gg || (ml ? conv(ml, "ml") : 0)); }, 0);
     const lid = /ふた/.test(t), big = fp ? g > 350 || lid : g > 500;
     const keys = fp ? (big ? ["bigfp", "smfp"] : ["smfp", "bigfp"]) : (big ? ["bigpot", "smpot"] : ["smpot", "bigpot"]);
     const k = keys.find(k => !used.has(k) && (!eq.length || eq.some(e => panOf(e.name) === k))) || keys[0]; used.add(k);
@@ -4243,7 +4255,7 @@ function openAsk() {
 【器具】
 ${eqText()}
 【在庫】${S.stock.map(s => `${s.name} ${s.qty}`).join("、")}
-${CK.cooks.map(c => `【作っている料理】${c.r.title}（${c.total}人分）\n材料: ${ingsOf(c.r).map(i => `${i.name} ${scaleAmount(i.amount, c.k)}`).join("、")}\n手順:\n${stepsOf(c.r).map((t, i) => `${i + 1}. ${scaleSteps(t, c.k)}`).join("\n")}`).join("\n\n")}
+${CK.cooks.map(c => `【作っている料理】${c.r.title}（${c.total}人分）\n材料: ${ingsOf(c.r).map(i => `${i.name} ${scaleAmount(i.amount, c.k, i.name)}`).join("、")}\n手順:\n${stepsOf(c.r).map((t, i) => `${i + 1}. ${scaleSteps(t, c.k)}`).join("\n")}`).join("\n\n")}
 ${s ? `【今の手順】${s.c.r.title} の手順${s.i + 1}: ${stepTxt(s)}` : ""}
 ${qa.slice(0, -1).slice(-4).map(y => `【前の質問】${y.q}\n【前の答え】${y.a || ""}`).join("\n")}
 【質問】${q}
@@ -5943,7 +5955,7 @@ async function spreadExtra(names) {
     const f = have.n / need;
     gs.filter(x => x.recipe && !x.lo && ingsOf(x.recipe).some(i => (matchStock(i.name) || {}).id === s.id)).forEach(x => {
       const r = ups.find(u => u.from === x.recipe.id) || (ups.push({ from: x.recipe.id, r: { ...x.recipe, id: "", ingredients: x.recipe.ingredients, memo: `${x.recipe.memo || ""}（買った量に合わせて増量）` } }), ups[ups.length - 1]);
-      r.r.ingredients = ingsOf(r.r).map(i => (matchStock(i.name) || {}).id === s.id ? `${i.name}：${scaleAmount(i.amount, f)}` : `${i.name}：${i.amount}`).join("\n");
+      r.r.ingredients = ingsOf(r.r).map(i => (matchStock(i.name) || {}).id === s.id ? `${i.name}：${scaleAmount(i.amount, f, i.name)}` : `${i.name}：${i.amount}`).join("\n");
     });
   }
   if (!ups.length) return;
