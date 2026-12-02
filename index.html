@@ -679,6 +679,8 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .shopsum { display: block; font-size: .72rem; font-weight: 600; color: var(--muted, #8a8597); margin-top: 2px; }
 .qhelp summary { font-size: .74rem; color: var(--muted, #8a8597); cursor: pointer; list-style: none; margin: 2px 0 6px; }
 .qhelp summary::-webkit-details-marker { display: none; }
+.daycard { position: relative; }
+.pmq { position: absolute; top: 10px; right: 12px; z-index: 2; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line, #e3dfec); background: #fff; color: var(--muted, #8a8597); font: inherit; font-size: .8rem; font-weight: 700; padding: 0; cursor: pointer; }
 .pmleg { margin: 6px 2px 0; font-size: .68rem; color: var(--muted, #8a8597); line-height: 1.4; }
 .jobbn.stack { padding-top: 6px; padding-bottom: 6px; }.jobbn.stack>div{min-width:0}
 .eqrec .secthead small{color:var(--sub,#777)}.eqrec>small{display:block;line-height:1.45}
@@ -1748,7 +1750,7 @@ function fitDay() {
     const tabs = $("tabs"), dc = document.querySelector("#app .daycard"), last = [...document.querySelectorAll("#app .daycard .mcard")].pop();
     if (!last) return false;
     const lb = last.getBoundingClientRect().bottom;   // 一番下の食事の枠の下の端が、日のカードの中と、下のタブより上にあれば収まっている
-    return cut || (dc && lb > dc.getBoundingClientRect().bottom + 1) || !!(tabs && lb > tabs.getBoundingClientRect().top + 1);
+    return cut || (dc && dc.scrollHeight > dc.clientHeight + 2) || (dc && lb > dc.getBoundingClientRect().bottom + 1) || !!(tabs && lb > tabs.getBoundingClientRect().top + 1);
   };
   const run1 = () => {
     const app = $("app"); app.classList.remove("cmp1", "cmp2", "cmp3");
@@ -1759,6 +1761,8 @@ function fitDay() {
   requestAnimationFrame(() => { run1(); alignPm(); }); setTimeout(() => { run1(); alignPm(); }, 300);
 }
 // 2026-12-01: 左の印を、料理の行と同じ高さに置く（行の高さは、料理名の長さ・字の大きさで変わるので、描いたあとに測る）
+document.addEventListener("click", e => { if (!e.target.closest("#pmQ")) return; e.stopPropagation();
+  openSheet(`<h2>左の印の見かた</h2><ul class="list"><li>🍳 その日に作る</li><li>❄️ 作り置き・そのまま食べる</li><li>🍱 弁当</li><li>🍽 外食</li><li>❌ その人は食べない</li></ul><p class="note">印は料理1行に1つ。2人で違うときは、左が${esc(SET("人1") || "1人目")}・右が${esc(SET("人2") || "2人目")}です。</p><button class="btn wide" id="pmQc">閉じる</button>`); $("pmQc").onclick = () => closeSheet(); });
 function alignPm() {
   document.querySelectorAll("#app .daycard .mcard").forEach(card => {
     const col = card.querySelector(".pmcol"), rows = [...card.querySelectorAll(".dt")]; if (!col) return;
@@ -1976,6 +1980,7 @@ async function autoSikomi() {
   if (sikBusy || S.draft || !S.plans) return;
   const ws = weekStartOf(today()), we = weekDays(ws).slice(-1)[0];
   const done = (() => { try { return JSON.parse(SET("仕込み自動") || "{}") || {}; } catch (e) { return {}; } })(), mine = done[ws] || [];
+  if (mine.length) return;   // 2026-12-02: 自動で入れる仕込みは週1つまで（同じ日に2つ入っていた）
   // 2026-12-01: 仕込みも、本のレシピだけ（本にない「大根の甘酢漬け」が入っていた）。本の漬物・ピクルス・なます（日持ち3日以上の副菜）から選ぶ
   const cands = (S.recipes || []).filter(r => bookOf(r) && (/仕込み用/.test(r.memo || "") || (/漬|ピクルス|なます/.test(r.title) && kindOf(r) === "副菜" && (+r.keepDays || 0) >= 3)) && !stockOutOf(r) && !mine.includes(r.id) && !S.plans.some(p => p.recipeId === r.id && p.date >= ws && p.date <= we));
   if (!cands.length) return;
@@ -2029,6 +2034,7 @@ function drawMenu() {
     ${(l => l.length ? `<section class="card jobbn stack"><div><b>📕 本のレシピではない料理</b><small>${esc(uniqPlans(l).map(p => `${+p.date.slice(5, 7)}/${+p.date.slice(8)}${MEAL_LABEL[p.meal]}「${p.title}」`).join("・"))}</small></div><button class="chip" id="nbOpen" data-d="${l[0].date}" data-m="${l[0].meal === SIKOMI ? "夜" : l[0].meal}">開く</button></section>` : "")(notBookPlans())}
     ${future ? planCardHtml(ws) : ""}
     <section class="card daycard">
+      <button type="button" class="pmq" id="pmQ" aria-label="左の印の見かた">？</button>
       <button class="kcalrow kc2" id="kcal"><span class="kr"><i class="pm">${esc(SET("人1"))}</i><span><b class="${kOk(nutP(S.day, 1).kcal, t1.kcal)}">${Math.round(nutP(S.day, 1).kcal)}</b>/${t1.kcal}<span class="kunit"> kcal</span></span></span><span class="kr"><i class="pm"></i><i class="pm">${esc(SET("人2"))}</i><span><b class="${kOk(nutP(S.day, 2).kcal, t2.kcal)}">${Math.round(nutP(S.day, 2).kcal)}</b>/${t2.kcal}<span class="kunit"> kcal</span></span></span></button>
       <div class="mcards">${MEALS_ALL.map(m => {
         const list = ps.filter(p => p.meal === m), uniq = uniqPlans(list);
@@ -2038,7 +2044,6 @@ function drawMenu() {
         const ph = photoOf(S.day, m), kcOf = i => m === SIKOMI ? 0 : uniq.filter(p => eatsDish(p, i)).reduce((s, p) => s + (isOut(p) ? OUT_EST[m].kcal : +(recipeOf(p.recipeId) || {}).kcal || 0), 0), kc = Math.max(kcOf(1), kcOf(2));
         return `<button class="mcard s-${m}${list.length ? "" : " empty"}${list.length && list.every(isOut) ? " out" : ""}${done ? " done" : ""}${ph ? " hasph" : ""}" data-m="${m}"${ph ? ` style="--ph:url('${ph.thumb}')"` : ""}><span class="mcbody mc2">${(R => `${R.pm}<span class="dbox"><span class="slcol dhd"><span class="slabel">${MEAL_LABEL[m]}</span>${(st => st ? `<small class="mst st-${st}">${SLT[st]}</small>` : "")(slotTypeOf(S.day, m, list))}${soloOf(S.day, m) && list.length ? `<small class="mst st-solo">${esc(soloTag(S.day, m))}</small>` : ""}${kc ? (so => `<small class="mkc">${uniq.some(isOut) ? "想定" : "約"}${so === 2 ? "外食" : Math.round(kcOf(1) * sh(1))}/${so === 1 ? "外食" : Math.round(kcOf(2) * sh(2))}kcal</small>`)(soloOf(S.day, m)) : ""}</span>${R.dt || `<span class="mcempty">まだ空き</span>`}`)(mealRowsHtml(uniq, sik))}${lk ? `<span class="tag lack" style="justify-self:start">足りない材料あり</span>` : ""}${likeOnDay(S.day).some(([a, b]) => (a.date === S.day && a.meal === m) || (b.date === S.day && b.meal === m)) ? `<span class="tag lack" style="justify-self:start">似た料理あり</span>` : ""}${(c => c ? `<span class="tag lack" style="justify-self:start">${esc(c.join("・"))}なし</span>` : "")(comboLack(S.day, m))}</span></span><span class="mcgo">›</span></button>`;
       }).join("")}</div>
-      <p class="pmleg">左の印: 🍳その日に作る ❄️作り置き・そのまま 🍱弁当 🍽外食 ❌食べない（左が${esc(SET("人1") || "1人目")}・右が${esc(SET("人2") || "2人目")}。同じなら1つ）</p>
 </section>`;
   bindHead();
   if ($("bcOpen")) $("bcOpen").onclick = openBuyCheck;
