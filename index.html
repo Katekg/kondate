@@ -5466,7 +5466,9 @@ function rulePlan(tg, keepPlans, opt) {
     // 2026-11-30: 麺の料理は、同じ日と次の日に続けない（昼うどん・夜にゅうめん、になっていた）
     if (NOODLE_RE.test(x.r.title) && meals.some(y => (y.date === d || y.date === shiftDay(d, -1) || y.date === shiftDay(d, 1)) && NOODLE_RE.test(y.dish))) v -= 10;
     // 2026-11-30: アプリの「似た料理あり」と同じ見方（主な材料・種類・手間が同じ）で、前後の日に似た料理があれば避ける（ツナのパンの次の日に、ツナのご飯 など）
-    if (x.book) { const ds = [shiftDay(d, -1), d, shiftDay(d, 1)], near2 = ds.flatMap(dd => (keepByDay.get(dd) || []).concat(meals.filter(y => y.date === dd && y.meal !== "仕込み").map(y => y.recipe_id))); if (near2.some(id => id !== x.id && likeF(x.r, (info.get(id) || {}).r || recipeOf(id)))) v -= 8; }   // 2026-11-30: 4 → 8（朝のツナのパンの次の日の昼に、ツナのご飯が続いていた）
+    if (x.book) { const ds = [shiftDay(d, -1), d, shiftDay(d, 1)], near2 = ds.flatMap(dd => (keepByDay.get(dd) || []).concat(meals.filter(y => y.date === dd && y.meal !== "仕込み").map(y => y.recipe_id))); if (near2.some(id => id !== x.id && likeF(x.r, (info.get(id) || {}).r || recipeOf(id)))) v -= 60; }   // 2026-11-30: 4 → 8（朝のツナのパンの次の日の昼に、ツナのご飯が続いていた）
+    // 2026-12-03: 8 → 60（ほかの料理が無いときだけ選ぶ）。在庫を使う点に負けて、昼の作り置きの鶏の甘辛炒めと同じ日の夜にチキンのトマト煮、オムレツの次の日ににらと卵のいため煮が入っていた。
+    //   似た料理は「似た料理あり」と出すのでなく、組むときに別の料理にする（警告は、手で足したときのため）
     // 主菜は、前の2日と同じ肉・魚の種類、同じ味付けを避ける。高い食材（牛肉・エビなど）は控えめに
     if (x.kind === "主菜") { const back = [shiftDay(d, -2), shiftDay(d, -1), d]; if (x.pc && back.some(dd => (dayPC.get(dd) || []).includes(x.pc))) v -= 2.5;
       if (back.some(dd => (dayFl.get(dd) || []).some(f => x.t.fl.includes(f)))) v -= 1.5; if (x.dear) v -= 1.5;
