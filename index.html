@@ -2343,6 +2343,8 @@ const WAKAME_WET = [20.0, 1.6, 0.3, 4.9, 4.3, 100.0, 0.4, 74.0, 0.05, 0.07, 2.0,
 const nutRowA = (name, amount) => { const n = String(name || ""), a = String(amount || "");
   if (/わかめ/.test(n) && !/めかぶ|くき/.test(n) && !/乾燥|カット|素干し|干し|板/.test(n + a)) return WAKAME_WET;
   if (/ひじき/.test(n) && /もどし|戻し|ゆで/.test(n + a)) return HIJIKI_WET;
+  // そうめん・ひやむぎは乾めんの量で書くが、ゆでると塩がほとんど抜ける（ゆで100gで食塩0.2g、乾100gはゆでて約270g → 約0.5g）
+  if (/そうめん|ひやむぎ|冷や麦/.test(n) && !/ゆで/.test(n + a)) { const d = nutRow(name); if (d) { const x = d.slice(); x[11] = 0.5; return x; } }
   // 「昆布とかつおのだし」「だし汁」はだし（昆布そのものとして数えていた）。顆粒・だしの素・白だしは別
   if (/(だし|出汁)(汁)?$/.test(normName(n)) && !/顆粒|の素|白だし|しろだし/.test(n)) return DASHI_ROW;
   return nutRow(name); };
