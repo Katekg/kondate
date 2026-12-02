@@ -134,7 +134,7 @@ ol.steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; }
 .btn { border-radius: var(--r-md); }
 .daystrip { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)) auto; gap: 4px; align-items: center; }
 .shopline { margin: 6px 0 0; font-size: .72rem; color: var(--muted); text-align: center; }
-.daystrip .nav { border: 0; background: var(--surface); border-radius: 999px; width: 28px; height: 28px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; }
+.daystrip .nav, #nutWrap .nav { border: 0; background: var(--surface); border-radius: 999px; width: 28px; height: 28px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; }
 .dbtn { border: 0; background: var(--surface); border-radius: 14px; padding: 4px 0 6px; font: inherit; display: grid; justify-items: center; line-height: 1.2; cursor: pointer; position: relative; }
 .dbtn small { font-size: .66rem; color: var(--muted); }
 .dbtn b { font-size: 1.05rem; }
@@ -1958,7 +1958,7 @@ window.addEventListener("unhandledrejection", e => {
 // ただし閉じたあとにプログラムが自分で位置を変えたとき（「一番上へ」など）は、そちらを優先する
 const _scrollTo = window.scrollTo.bind(window); let _lastScroll = 0;
 window.scrollTo = (...a) => { _lastScroll = Date.now(); return _scrollTo(...a); };
-function openSheet(html) { $("sheetBody").dataset.slot = ""; if ($("sheet").hidden) S.sheetY = { y: window.scrollY, tab: S.tab, draft: !!S.draft }; $("sheetBody").innerHTML = html; $("sheet").hidden = false; document.documentElement.classList.add("sheetOpen"); fitSheet(); }
+function openSheet(html) { $("sheetBody").dataset.slot = ""; delete $("sheetBody").dataset.nutri; if ($("sheet").hidden) S.sheetY = { y: window.scrollY, tab: S.tab, draft: !!S.draft }; $("sheetBody").innerHTML = html; $("sheet").hidden = false; document.documentElement.classList.add("sheetOpen"); fitSheet(); }
 function closeSheet() {
   $("sheet").hidden = true; document.documentElement.classList.remove("sheetOpen");
   const o = S.sheetY, t0 = Date.now(); if (!o) return; S.sheetY = null;
@@ -2459,9 +2459,29 @@ function openNutri(d) {
       <p class="note" style="margin:4px 0 0">エネルギーの割合: たんぱく質${pp}%（目標${T.pPct[0]}〜${T.pPct[1]}%）・脂質${pf}%（${T.fPct[0]}〜${T.fPct[1]}%）・炭水化物${pc}%（${T.cPct[0]}〜${T.cPct[1]}%）</p></div>`; };
   const wk = i => days.reduce((t, x) => { const n = nut11(x, i); NK.forEach(k => { t[k] += n[k]; }); return t; }, Object.fromEntries(NK.map(k => [k, 0])));
   const block = (title, f, mul) => `<div class="card"><h3>${title}</h3>${[1, 2].map(i => person(i, f(i), mul)).join("")}</div>`;
-  openSheet(`<h2>栄養</h2>${block(`${fmtDay(d)}（予定込み）`, i => nut11(d, i), 1)}${block(`この週（${fmtDay(ws)}〜${fmtDay(days[days.length - 1])}）`, wk, days.length)}<details class="qhelp"><summary>？ 計算のしかた</summary><p class="note">材料の量から、日本食品標準成分表（八訂）増補2023年（文部科学省）の値で計算しています。エネルギー・たんぱく質・脂質・炭水化物・食塩は、本に書いてある値があればそれを使います。目標は日本人の食事摂取基準（2025年版）の推奨量・目標量で、${esc(SET("人1"))}は男性、${esc(SET("人2"))}は女性（鉄は月経ありの値）として、年齢は毎年12/2に1歳ずつ足しています。外食は、その食事の分の目標をとれているとみなします。2人の量は目標カロリーの比（${esc(SET("人1"))} ${shPct(1)}%・${esc(SET("人2"))} ${shPct(2)}%）で分けています。</p></details><button class="btn wide" id="nClose">閉じる</button>`);
+  openSheet(`<div id="nutWrap" style="display:grid;gap:10px"><h2 style="display:flex;align-items:center;gap:8px">栄養<span style="flex:1"></span><button class="nav" id="nPrev" aria-label="前の日">‹</button><button class="nav" id="nNext" aria-label="次の日">›</button></h2>${block(`${fmtDay(d)}（予定込み）`, i => nut11(d, i), 1)}${block(`この週（${fmtDay(ws)}〜${fmtDay(days[days.length - 1])}）`, wk, days.length)}<details class="qhelp"><summary>？ 計算のしかた</summary><p class="note">材料の量から、日本食品標準成分表（八訂）増補2023年（文部科学省）の値で計算しています。エネルギー・たんぱく質・脂質・炭水化物・食塩は、本に書いてある値があればそれを使います。目標は日本人の食事摂取基準（2025年版）の推奨量・目標量で、${esc(SET("人1"))}は男性、${esc(SET("人2"))}は女性（鉄は月経ありの値）として、年齢は毎年12/2に1歳ずつ足しています。外食は、その食事の分の目標をとれているとみなします。2人の量は目標カロリーの比（${esc(SET("人1"))} ${shPct(1)}%・${esc(SET("人2"))} ${shPct(2)}%）で分けています。</p></details><button class="btn wide" id="nClose">閉じる</button></div>`);
+  $("sheetBody").dataset.nutri = d;
   $("nClose").onclick = closeSheet;
+  $("nPrev").onclick = () => nutGo(-1); $("nNext").onclick = () => nutGo(1);
 }
+// 2026-12-03: 栄養の画面は、左右にスワイプ（または ‹ › ）で前後の日へ。後ろの献立の画面も同じ日に合わせる
+function nutGo(n, anim) {
+  const d0 = $("sheetBody").dataset.nutri; if (!d0) return;
+  const d = shiftDay(d0, n), go = () => { const y = $("sheetBody").scrollTop; S.day = d; if (S.tab === "menu" && !S.draft) drawMenu(); openNutri(d); $("sheetBody").scrollTop = y;
+    const w = $("nutWrap"); if (!w) return; w.style.transition = "none"; w.style.transform = `translateX(${n > 0 ? 60 : -60}%)`; w.style.opacity = "0"; void w.offsetWidth;
+    w.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1), opacity .24s"; w.style.transform = ""; w.style.opacity = ""; };
+  const w = $("nutWrap"); if (!w) return go();
+  w.style.transition = "transform .16s ease-in, opacity .16s"; w.style.transform = `translateX(${n > 0 ? -110 : 110}%)`; w.style.opacity = "0"; setTimeout(go, 160);
+}
+{ let ns = null; const sb = $("sheetBody");
+  sb.addEventListener("touchstart", e => { ns = sb.dataset.nutri && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null } : null; }, { passive: true });
+  sb.addEventListener("touchmove", e => { if (!ns) return; const t = e.touches[0], dx = t.clientX - ns.x, dy = t.clientY - ns.y;
+    if (!ns.dir && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) ns.dir = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+    if (ns.dir === "h") { const w = $("nutWrap"); if (w) { w.style.transition = "none"; w.style.transform = `translateX(${dx}px)`; w.style.opacity = String(1 - Math.min(.5, Math.abs(dx) / 500)); } e.preventDefault(); } }, { passive: false });
+  const end = e => { const s0 = ns; ns = null; if (!s0 || s0.dir !== "h") return; const w = $("nutWrap"), dx = ((e.changedTouches || [])[0] || {}).clientX - s0.x;
+    if (!(Math.abs(dx) >= 60) || e.type === "touchcancel") { if (w) { w.style.transition = "transform .2s ease-out, opacity .2s"; w.style.transform = ""; w.style.opacity = ""; } return; }
+    nutGo(dx < 0 ? 1 : -1); };
+  sb.addEventListener("touchend", end); sb.addEventListener("touchcancel", end); }
 
 // --- 献立 ---
 // 2026-11-27: 仕込みは自分で追加せず、余りそうな食材で作れる仕込みがあれば自動で入れる（おやつは自分で選ぶ）。
