@@ -1223,6 +1223,59 @@ subGroup(["豚こま切れ肉", "豚こま肉", "豚こま", "豚切り落とし
 subGroup(["ウスターソース", "中濃ソース", "とんかつソース"], "甘さ・とろみが少し違う");
 subGroup(["ポン酢しょうゆ", "ポン酢"]);
 ING_SUB["乾燥わかめ"] = [{ use: "カットわかめ", amount: "同量", note: "" }]; ING_SUB["カットわかめ"] = [{ use: "乾燥わかめ", amount: "同量", note: "" }];
+// 2026-12-02: 代用の2段階（かずやさんの決めたこと）
+//   ふだんの代用: 味がほぼ変わらない物。在庫にあれば、いつでも代える
+//   最後の手段の代用（last:true）: 味や仕上がりが変わる物。代わりに使う在庫が余りそうな時（どのレシピにも使えない・量が少なすぎる・期限が2日以内）だけ代える
+//   参考: NDSU・NMSU（米国の大学）の代用表、DELISH KITCHEN・トクバイの代用の検証記事
+const addSub = (from, uses, amount, note, last) => from.forEach(n => { const cur = ING_SUB[n] = ING_SUB[n] || []; uses.forEach(u => { if (u !== n && !cur.some(c => c.use === u)) cur.push({ use: u, amount: amount || "同量", note: note || "", ...(last ? { last: true } : {}) }); }); });
+const subSet = (names, note, last) => names.forEach(n => addSub([n], names, "同量", note, last));
+// ふだんの代用（同じ物の仲間・量の目安がはっきりしている物）
+subSet(["長いも", "長芋", "長イモ", "山いも", "山芋", "大和いも"]);
+subSet(["えび", "エビ", "むきえび", "むきエビ", "無頭エビ", "殻つきえび"]);
+subSet(["ちりめんじゃこ", "しらす干し", "しらす", "じゃこ"]);
+subSet(["こんにゃく", "しらたき", "糸こんにゃく"], "形が違うので切り方を合わせる");
+subSet(["一味唐辛子", "一味とうがらし", "粉とうがらし", "七味唐辛子", "七味とうがらし"]);
+subSet(["食パン", "サンドイッチ用食パン"]);
+addSub(["梅干し"], ["梅肉"], "梅干し1個＝梅肉小さじ1くらい"); addSub(["梅肉"], ["梅干し"], "梅肉小さじ1＝梅干し1個くらい", "種を除いてたたく");
+addSub(["生しいたけ", "しいたけ"], ["干ししいたけ"], "生しいたけ1枚＝干ししいたけ1枚", "水で戻して使う"); addSub(["干ししいたけ"], ["生しいたけ"], "干ししいたけ1枚＝生しいたけ1枚", "");
+addSub(["いりゴマ", "いり白ゴマ", "白いりゴマ"], GOMA_I, "同量", "白ごまと黒ごまはどちらでもよい"); addSub(["すりゴマ", "すり白ゴマ", "白すりゴマ"], GOMA_S, "同量", "白ごまと黒ごまはどちらでもよい");
+addSub(["バター", "有塩バター"], ["マーガリン"]);
+addSub(["牛乳"], ["成分無調整豆乳", "豆乳"]); addSub(["豆乳", "成分無調整豆乳"], ["牛乳"]);
+addSub(["はちみつ"], ["砂糖"], "同量か少し多め", "照りが少し弱くなる"); addSub(["はちみつ"], ["メープルシロップ"]);
+addSub(["ホットケーキミックス"], ["薄力粉"], "ホットケーキミックス100g＝薄力粉100g＋砂糖大さじ2＋ベーキングパウダー小さじ1");
+addSub(["パセリ", "パセリのみじん切り", "イタリアンパセリ"], ["ドライパセリ"], "生大さじ1＝乾燥小さじ1"); addSub(["バジル", "バジルの葉"], ["ドライバジル"], "生大さじ1＝乾燥小さじ1");
+addSub(["サワークリーム", "豆腐サワークリーム"], ["プレーンヨーグルト", "ヨーグルト"], "同量", "水切りして使う");
+// 最後の手段の代用（味や仕上がりが変わる）
+const lastSub = (from, uses, amount, note) => addSub(from, uses, amount, note, true), lastSet = (names, note) => subSet(names, note, true);
+lastSub(["ベーキングパウダー"], ["重曹"], "ベーキングパウダー小さじ1＝重曹小さじ1/3＋レモン汁かヨーグルト少々", "少し苦くなる");
+lastSub(["バター", "有塩バター", "溶かしバター"], ["サラダ油"], "同量", "炒め物向き。バターの風味は出ない");
+lastSub(["生クリーム"], ["牛乳"], "生クリーム100ml＝牛乳100ml＋バター20g", "料理用。泡立てる物には使えない");
+lastSub(["クリームチーズ"], ["プレーンヨーグルト", "ヨーグルト"], "同量", "水切りして使う。酸味が出る");
+lastSub(["ナンプラー"], ["薄口しょうゆ", "醤油"], "ナンプラー大さじ1＝薄口しょうゆ大さじ1＋レモン汁少々＋鶏がら顆粒少々");
+lastSub(["コチュジャン"], ["味噌", "みそ"], "コチュジャン大さじ1＝みそ大さじ1＋砂糖小さじ1＋一味唐辛子少々");
+lastSub(["豆板醤", "トウバンジャン"], ["味噌", "みそ"], "豆板醤小さじ1＝みそ小さじ1＋一味唐辛子少々＋ごま油少々");
+lastSub(["ラー油"], ["ごま油"], "ラー油小さじ1＝ごま油小さじ1＋一味唐辛子少々");
+lastSub(["紹興酒"], ["酒", "料理酒"], "同量", "砂糖を少し足す");
+lastSub(["粒マスタード", "粒入りマスタード", "フレンチマスタード", "マスタード"], ["練りがらし", "からし"], "粒マスタード小さじ1＝練りがらし小さじ1/3＋酢少々", "辛みが強いので少なめに");
+lastSub(["白みそ", "西京みそ"], ["味噌", "みそ"], "同量", "砂糖を少し足す。塩けが強くなる");
+lastSub(["レモン汁", "レモン果汁", "レモン"], ["すだち", "ゆず果汁"], "同量", "香りが違う"); lastSub(["レモン汁", "レモン果汁"], ["酢"], "同量", "香りは出ない");
+lastSub(["黒糖", "黒砂糖"], ["三温糖", "砂糖"], "同量", "コクが少なくなる");
+lastSet(["鶏ひき肉", "豚ひき肉", "合いびき肉", "合びき肉", "牛豚ひき肉"], "脂の量と味が少し違う");
+lastSet(["ベーコン", "ベーコンの薄切り", "ハム", "ロースハム", "ウインナー", "ウインナーソーセージ"], "塩けと脂が違う");
+lastSub(["ツナ缶"], ["さば水煮缶", "鮭缶"], "同量", "汁けを切る");
+lastSet(["ちくわ", "かまぼこ", "かに風味かまぼこ", "かにかま", "魚肉ソーセージ"]);
+lastSet(["しめじ", "しめじ類", "えのきたけ", "えのき", "えのきだけ", "エリンギ", "まいたけ", "しいたけ", "生しいたけ", "マッシュルーム"], "きのこどうし。食感が違う");
+lastSet(["さやいんげん", "いんげん", "スナップえんどう", "さやえんどう", "グリーンアスパラガス", "アスパラガス"], "ゆで時間を合わせる");
+lastSet(["ブロッコリー", "カリフラワー"]);
+lastSet(["ピーマン", "パプリカ", "赤ピーマン", "黄パプリカ"], "色と甘さが違う");
+lastSet(["かぶ", "大根"], "かぶの方が早く煮える");
+lastSet(["さつまいも", "かぼちゃ"], "煮物・サラダ向き");
+lastSub(["ズッキーニ"], ["なす"], "重さで同じくらい");
+lastSub(["春菊"], ["小松菜", "ほうれん草"], "重さで同じくらい", "香りは出ない");
+lastSub(["水菜"], ["レタス", "ベビーリーフ"], "重さで同じくらい", "サラダ向き");
+lastSet(["クレソン", "ルッコラ", "ベビーリーフ"], "サラダ向き");
+lastSet(["豆苗", "貝割れ菜", "かいわれ大根"]);
+lastSub(["赤玉ねぎ", "レッド玉ねぎ", "紫玉ねぎ", "新たまねぎ", "新玉ねぎ"], ["玉ねぎ"], "同量", "生で使うときは水にさらす");
 // 買い物リストでの名前・量: ごまは白黒まとめて1行、わかめは乾燥わかめの量に直す（戻したもの8g＝乾燥1g）
 const shopCanon = (name, buy) => {
   const n = normName(name);
@@ -1375,9 +1428,14 @@ const userSubAmt = (name, amount) => { const u = userSubs()[normName(name)]; if 
 const sameSub = o => !!o && (!o.amount || o.amount === "同量");
 function subOf(name, stock) {
   stock = stock || S.stock; const l = subsOf(normName(name)); if (!l) return null;
-  for (const o of l) { const s = matchStock(o.use.split("・")[0], stock, true); if (s && hasQty(s)) return { s, ...o }; }
+  for (const o of l.filter(o => !o.last)) { const s = matchStock(o.use.split("・")[0], stock, true); if (s && hasQty(s)) return { s, ...o }; }
+  for (const o of l.filter(o => o.last)) { const s = matchStock(o.use.split("・")[0], stock, true); if (s && hasQty(s) && leftRisk(s)) return { s, ...o }; }
   return null;
 }
+// 余りそうな在庫: ふだんの代用まででは使えるレシピが無い・量が少なすぎる・期限が2日以内（最後の手段の代用はこの時だけ）
+//   stockFit の中からまた呼ばれたとき（在庫の当たりを調べている途中）は、最後の手段の代用を使わない（無限にくり返さないため）
+let LR_ = false;
+const leftRisk = s => { if (expSoon(s)) return true; if (LR_) return false; LR_ = true; try { const v = stockFit(); return v.none.some(x => x.id === s.id) || v.small.some(x => x.s.id === s.id); } finally { LR_ = false; } };
 // レシピの材料（「名前：量」の行）
 // 「※…（注）」の行は材料ではなく注意書き（ingNotesOf で別に出す）
 const ingNotesOf = r => String(r && r.ingredients || "").split("\n").map(l => l.trim()).filter(l => /^※/.test(l)).map(l => l.replace(/：[^：]*$/, "").replace(/（注）$/, ""));
@@ -1591,7 +1649,7 @@ function shopItems(plans, stock) {
   for (const [k, o] of [...map.entries()]) {
     if (!map.has(k) || o.name === "長ねぎ") continue;
     for (const sb of subsOf(normName(o.name)) || []) {
-      if (!sameSub(sb)) continue;
+      if (!sameSub(sb) || sb.last) continue;
       const un = normName(sb.use.split("・")[0]), tk = [...map.keys()].find(k2 => k2 !== k && normName(map.get(k2).name) === un);
       if (!tk) continue;
       const t = map.get(tk); t.buy.push(...o.buy); t.when.push(...o.when); (t.also = t.also || []).push(o.name); map.delete(k); break;
@@ -2979,13 +3037,15 @@ function openRules() {
 // 2026-11-27: 在庫の調味料・粉物・乾物が、本のレシピで使えるか（代用も含む）。
 // none: どのレシピでも使えない物（残る食材で黄色く囲う）。small: 量が少なすぎて、使うどのレシピにも足りない物（期限内に買い足して使い切る）
 let SF_ = null;
-function stockFit() {
+// 2026-12-02: 残る食材は、ふだんの代用までで調べる（最後の手段の代用はこの結果を見て使うので、ここでは使わない）
+function stockFit() { const lr = LR_; LR_ = true; try { return stockFit0(); } finally { LR_ = lr; } }
+function stockFit0() {
   const key = S.stock.map(s => s.id + s.qty).join(",") + "|" + (S.recipes || []).length; if (SF_ && SF_.key === key) return SF_.v;
   const book = recipeBook().filter(bookOf), daily = new Set(dailyItems().map(it => normName(it.name))), v = { none: [], small: [] };
   // 2026-11-27: 材料名ごとに1回だけ在庫と照らす（在庫ごとに全レシピを回すと、初めて在庫タブを開くときに十数秒かかっていた）
   const hitOf = new Map(), subOf2 = new Map(), uses = new Map();
   const hit = n => { if (!hitOf.has(n)) { const m = matchStock(n); hitOf.set(n, m ? m.id : ""); } return hitOf.get(n); };
-  const subs = n => { const k = normName(n); if (!subOf2.has(k)) subOf2.set(k, (subsOf(k) || []).map(o => { const m = matchStock(o.use.split("・")[0], S.stock, true); return m ? m.id : ""; }).filter(Boolean)); return subOf2.get(k); };
+  const subs = n => { const k = normName(n); if (!subOf2.has(k)) subOf2.set(k, (subsOf(k) || []).filter(o => !o.last).map(o => { const m = matchStock(o.use.split("・")[0], S.stock, true); return m ? m.id : ""; }).filter(Boolean)); return subOf2.get(k); };
   const add = (id, u) => { if (!uses.has(id)) uses.set(id, []); uses.get(id).push(u); };
   book.forEach(r => ingsOf(r).forEach(i => { const id = hit(i.name); if (id) add(id, { r, amount: i.amount }); subs(i.name).forEach(sid => { if (sid !== id) add(sid, { r, amount: null }); }); }));
   S.stock.filter(s => isDryOrSeas(s) && hasQty(s) && !isRice(s.name) && !/押麦|麦$/.test(normName(s.name)) && !daily.has(normName(s.name)) && !/プロテイン/.test(s.name)).forEach(s => {
@@ -4066,8 +4126,8 @@ function ingState0(name, amount, k) {
   if (/^(水|湯|お湯|熱湯|冷水|酢水|ぬるま湯|氷水)$/.test(normName(name)) || isRice(name)) return { st: "ok" };
   const own = matchStock(name, null, true), n0 = normName(name);
   // 名前の一部だけ合う在庫（だし → 和風だし顆粒）は、代用の書き方があればそちらで出す
-  if (own && (normName(own.name) === n0 || !subsOf(n0))) return { st: "ok", s: own };
-  const sb = subOf(name) || (own && subsOf(n0) ? { s: own, ...subsOf(n0)[0] } : null); if (sb) return { st: "sub", s: sb.s, sub: { ...sb, amount: dashiSub(n0, sb, scaleAmount(amount, k || 1)) || sb.amount } };
+  if (own && (normName(own.name) === n0 || !(subsOf(n0) || []).some(o => !o.last))) return { st: "ok", s: own };
+  const sb = subOf(name) || (own && subsOf(n0) && !subsOf(n0)[0].last ? { s: own, ...subsOf(n0)[0] } : null); if (sb) return { st: "sub", s: sb.s, sub: { ...sb, amount: dashiSub(n0, sb, scaleAmount(amount, k || 1)) || sb.amount } };
   const nm = normName(name), seas = SPOON_G.some(([re]) => re.test(nm)) || LIQ_RE.test(nm) || /^(塩|砂糖|こしょう)/.test(nm);
   const a = scaleAmount(amount, k || 1), g = (pqAll(withGram(name, a)).find(p => p.u === "g") || {}).n;
   if ((!seas && (/少量|適量|好み|飾り/.test(a) || (g && g <= 30))) || isOptIng(name, a, seas)) return { st: "skip" };
@@ -4855,7 +4915,7 @@ function catalogText(grp) {
   // 2026-11-27: しばらく使っていない調味料を使うレシピに印を付ける（一覧の材料には調味料を出していないため、AIが選べなかった）
   const stale = staleSeasonings(S.plans.filter(p => p.date <= today())), staleOf = r => stale.filter(st => ingsOf(r).some(i => { const m = matchStock(i.name); return m && m.id === st.id; })).map(st => normName(st.name));
   const recentAt = new Map(); (S.plans || []).filter(p => p.date >= shiftDay(today(), -7) && p.date < today() && !isLo(p)).forEach(p => { if (!recentAt.has(p.recipeId) || recentAt.get(p.recipeId) < p.date) recentAt.set(p.recipeId, p.date); });
-  const subs = Object.entries(ING_SUB).map(([k]) => { const o = subOf(k); return o ? `${k}→${o.use}${o.amount && o.amount !== "同量" ? `（${o.amount}）` : ""}` : ""; }).filter(Boolean);
+  const subs = Object.entries(ING_SUB).map(([k]) => { const o = subOf(k); return o ? `${k}→${o.use}${o.amount && o.amount !== "同量" ? `（${o.amount}）` : ""}${o.last ? "［余りそうな在庫を使い切るため。ほかに合う料理があればそちらを優先］" : ""}` : ""; }).filter(Boolean);
   return `■レシピ帳（献立は必ずこの中から選ぶ。新しい料理は作らない）
 - 一覧は、レシピ帳（${all.length}品）を3つに分けたうちの今回の分（${CAT_NAMES[grp]}）と、在庫の食材を使う料理（ほかの分から${extra}品）。合わせて${list.length}品。1行の形: id｜料理名｜種類｜1人分kcal｜印｜主な材料（調味料以外の名前）。印は 朝＝朝向き（火も包丁もほぼ使わない）、簡＝簡単（火を使わない）、火＝火を使う。「家」と付いた物は本以外（白ごはん・そのまま食べる物・手で入れたレシピ）、ほかは料理本のレシピ。「持N」は日持ちN日。
 - 料理は必ず下の一覧から選び、meals に recipe_id を書く。recipe は書かない（材料・手順・栄養はレシピ帳のものを使う）。
