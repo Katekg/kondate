@@ -2337,6 +2337,22 @@ const NUT11_T = [
   [/白だし|しろだし/, [42.0, 3.1, 0.0, 7.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.2], "表示:ヤマキ割烹白だし"],
   [/コチュジャン|こちゅじゃん/, [246.0, 2.6, 0.5, 57.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.9], "表示:市販コチュジャン"],
   [/塩麹|塩こうじ|塩糀|しおこうじ/, [193.0, 2.4, 0.6, 42.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.2], "表示:マルコメ生塩糀"]];
+// 2026-12-02: わかめは、名前に乾燥・カットと無ければ水で戻した物（「わかめ：もどして80g」）。ひじきは「もどした」と書いてあれば戻した物
+const DASHI_ROW = [2.0, 0.3, 0.0, 0.3, 0.0, 3.0, 0.0, 0.0, 0.01, 0.01, 0.0, 0.1];   // 17021 かつお・昆布だし
+const WAKAME_WET = [20.0, 1.6, 0.3, 4.9, 4.3, 100.0, 0.4, 74.0, 0.05, 0.07, 2.0, 0.7], HIJIKI_WET = [11.0, 0.7, 0.3, 3.4, 3.7, 96.0, 0.3, 28.0, 0.0, 0.0, 0.0, 0.1];   // 09041・09051
+const nutRowA = (name, amount) => { const n = String(name || ""), a = String(amount || "");
+  if (/わかめ/.test(n) && !/めかぶ|くき/.test(n) && !/乾燥|カット|素干し|干し|板/.test(n + a)) return WAKAME_WET;
+  // あさり・しじみ・はまぐりは殻つきの重さで書いてある（食べられるのは約40%）。むき身はそのまま
+  if (/あさり|アサリ|しじみ|シジミ|はまぐり|ハマグリ|蛤/.test(n) && !/むき身|水煮|缶/.test(n + a)) { const d = nutRow(name); if (d) return d.map(v => v * 0.4); }
+  if (/おかひじき/.test(n)) return [16.0, 1.4, 0.2, 3.4, 2.5, 150.0, 1.3, 280.0, 0.06, 0.13, 21.0, 0.1];   // 06030 おかひじき（海藻のひじきではない）
+  if (/ひじき/.test(n) && /もどし|戻し|ゆで/.test(n + a)) return HIJIKI_WET;
+  // そうめん・ひやむぎは乾めんの量で書くが、ゆでると塩がほとんど抜ける（ゆで100gで食塩0.2g、乾100gはゆでて約270g → 約0.5g）
+  if (/そうめん|ひやむぎ|冷や麦/.test(n) && !/ゆで/.test(n + a)) { const d = nutRow(name); if (d) { const x = d.slice(); x[11] = 0.5; return x; } }
+  // 「昆布とかつおのだし」「だし汁」はだし（昆布そのものとして数えていた）。顆粒・だしの素・白だしは別
+  if (/(だし|出汁)(汁)?$/.test(normName(n)) && !/顆粒|の素|白だし|しろだし/.test(n)) return DASHI_ROW;
+  return nutRow(name); };
+// ゆで汁・蒸し汁・もどし汁は水と同じに見る（「グリーンピースのゆで汁」をグリーンピースとして数えない）
+const isWaterLike = name => /^(水|湯|お湯|熱湯|氷)$/.test(normName(name)) || /ゆで汁|ゆで湯|蒸し汁|もどし汁|戻し汁/.test(String(name || ""));
 const nutRow = name => { const n = normName(name), k = kanaN(n); const t = NUT11_T.find(([re]) => re.test(n) || re.test(k)); return t ? t[1] : null; };
 // 材料1行のグラム（大さじ・小さじ・カップ、g・ml、個・本などの数）。分からなければ null。少々は0.5g
 const ingG = (name, amount) => { const a = String(amount || ""); if (/^(水|湯|お湯|熱湯|氷)$/.test(normName(name))) return 0;
@@ -2353,6 +2369,9 @@ const BATCH_EAT_G = 30;
 const spoonG = a => { const m = String(a || "").match(/(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)/); return m ? numOf(m[2]) * { 大さじ: 15, 小さじ: 5, カップ: 200 }[m[1]] : null; };
 function batchRatio(r) {
   const ings = ingsOf(r), names = [...new Set(ings.map(i => (String(i.name).match(BATCH_RE) || [])[1]).filter(Boolean))], ratio = {}, eat = new Set();
+  // 「※練りみそは作りやすい分量」と注意書きにある物は、「赤みそ（※練りみそ）」のような行が付け合わせ。食べる分は書いていないので30g
+  const pn = ingNotesOf(r).map(t => (t.replace(/^※\s*/, "").match(/^(.+?)は(?:作りやすい|つくりやすい)分量/) || [])[1]).filter(Boolean), pg = {};
+  pn.forEach(b => { const mine = ings.filter(i => String(i.name).includes(`（※${b}`)); const tot = mine.reduce((x, i) => x + (ingG(i.name, i.amount) || 0), 0); if (tot > 0) pg[b] = Math.min(1, BATCH_EAT_G / tot); });
   names.forEach(b => {
     const mine = ings.filter(i => String(i.name).startsWith(`〔${b}〕`) || String(i.name).startsWith(`〔${b}・`));
     const tot = mine.reduce((x, i) => x + (ingG(i.name, i.amount) || 0), 0);
@@ -2360,7 +2379,7 @@ function batchRatio(r) {
     const eg = e ? (ingG(e.name, e.amount) ?? spoonG(e.amount) ?? (/適量|好み|少々|^$/.test(String(e.amount || "").trim()) ? BATCH_EAT_G : null)) : null;
     if (e && eg > 0 && tot > 0) { ratio[b] = Math.min(1, eg / tot); eat.add(e); }
   });
-  return { of: i => { if (eat.has(i)) return null; const nm = String(i.name), m = nm.match(/^〔([^〕]+?)(?:・(?:つくりやすい|作りやすい)分量)?〕/); const f = m && ratio[m[1]] != null ? ratio[m[1]] : 1; return f * discardF(r, nm); } };
+  return { of: i => { if (eat.has(i)) return null; const nm = String(i.name), m = nm.match(/^〔([^〕]+?)(?:・(?:つくりやすい|作りやすい)分量)?〕/); const pk = Object.keys(pg).find(b => nm.includes(`（※${b}`)); const f = m && ratio[m[1]] != null ? ratio[m[1]] : pk ? pg[pk] : 1; return f * discardF(r, nm); } };
 }
 // 2026-12-02: 捨てる液（漬け地・ピクルス液・漬け床・野菜をつける塩水・漬物の漬け汁）は、口に入る分だけ数える。
 //   口に入る分は1/3とみなす（市川市のレシピの栄養計算の例: 漬け汁の2/3を捨てるとき、1/3が口に入るとして計算）。
@@ -2374,7 +2393,7 @@ function discardF(r, nm) {
   if (/^〔(漬け地|ピクルス液|塩水)〕/.test(nm)) return DISCARD_EAT;
   if (seas && /[（(]塩水[）)]/.test(nm)) return DISCARD_EAT;
   if (seas && /[（(]漬け汁[）)]/.test(nm) && /漬け|漬$/.test(String(r.title || ""))) return DISCARD_EAT;
-  if (seas && /[（(][^）)]*(ゆで用|ゆで湯用|塩ゆで用|下ゆで用|もどし用)[^）)]*[）)]/.test(nm)) return 0;
+  if (seas && /[（(][^）)]*(ゆで用|ゆで湯用|塩ゆで用|下ゆで用|もどし用|冷却用|塩もみ用|塩ずり用)[^）)]*[）)]/.test(nm)) return 0;
   return 1;
 }
 const RN_ = new Map();
@@ -2383,7 +2402,7 @@ function recipeNut(r) {
   if (!r) return null; const key = r.id + "|" + (r.ingredients || "").length; if (RN_.has(key)) return RN_.get(key);
   const sv = +r.servings || 2, t = Object.fromEntries(NK.map(k => [k, 0])); let known = 0, all = 0;
   const bt = batchRatio(r);
-  ingsOf(r).forEach(i => { if (/^(水|湯|お湯|熱湯|氷)$/.test(normName(i.name))) return; const f = bt.of(i); if (f == null) return; all++; const row = nutRow(i.name), g = ingG(i.name, i.amount); if (!row || g == null) return; known++; NK.forEach((k, j) => { t[k] += row[j] * g * f / 100 / sv; }); });
+  ingsOf(r).forEach(i => { if (isWaterLike(i.name)) return; const f = bt.of(i); if (f == null) return; all++; const row = nutRowA(i.name, i.amount), g = ingG(i.name, i.amount); if (!row || g == null) return; known++; NK.forEach((k, j) => { t[k] += row[j] * g * f / 100 / sv; }); });
   ["kcal", "p", "f", "c"].forEach(k => { if (+r[k] > 0) t[k] = +r[k]; });
   const sm = String(r.memo || "").match(/塩分\s*([\d.]+)\s*g/); if (sm) t.salt = +sm[1];
   t.cover = all ? known / all : 1; RN_.set(key, t); return t;
@@ -3916,6 +3935,15 @@ const UNIT_G = [[/玉ねぎ|たまねぎ/, { 個: 200 }], [/じゃがいも|じ�
   [/バナナ/, { 本: 100 }], [/しょうが|生姜/, { かけ: 15 }], [/にんにく/, { かけ: 5 }], [/もやし/, { 袋: 210 }], [/小松菜/, { 束: 400, 袋: 200, 株: 40 }], [/ほうれん草/, { 束: 300, 袋: 200, 株: 30 }], [/春菊/, { 束: 200, 袋: 200 }], [/にら|ニラ/, { 束: 100, 袋: 100 }], [/水菜/, { 束: 200, 袋: 200 }],
   [/レタス/, { 玉: 400, 個: 400, 枚: 20 }], [/セロリ/, { 本: 150 }], [/かぶ/, { 個: 70 }], [/里芋|さといも/, { 個: 60 }], [/アスパラ/, { 本: 25 }], [/オクラ/, { 本: 10 }], [/ゴーヤ/, { 本: 240 }], [/ズッキーニ/, { 本: 100 }],
   [/納豆/, { パック: 45 }], [/鶏もも/, { 枚: 300 }], [/鶏むね|鶏胸/, { 枚: 250 }], [/ささ身|ささみ/, { 本: 50 }], [/こんにゃく/, { 枚: 260 }], [/しらたき/, { 玉: 200 }], [/ベーコン/, { 枚: 20 }], [/豆苗/, { 袋: 100 }]];
+// 2026-12-02: 1個・1本などの重さが無く、100gなどとみなしていた物（芽キャベツ10個＝10kg、固形ブイヨン1個＝100g など）。先に見るよう前に足す。
+//   重さは一般的な目安量（可食部のだいたいの重さ）。「枚」「切れ」は薄切り1枚
+UNIT_G.unshift([/^小玉ねぎ|ペコロス|小たまねぎ/, { 個: 30 }], [/^玉ねぎ$|^たまねぎ$/, { 個: 200, 枚: 10 }], [/^トマト$/, { 個: 150, 枚: 20, 切れ: 20 }], [/ピクルス/, { 切れ: 5, 枚: 5, 本: 20, 個: 10 }],
+  [/^きゅうり$/, { 本: 100, 枚: 3 }], [/レモン/, { 個: 100, 切れ: 10, 枚: 5 }], [/マッシュルーム/, { 個: 10, パック: 100 }], [/さやいんげん|^いんげん/, { 本: 7 }], [/スナップえんどう|スナップエンドウ/, { 本: 8 }], [/さやえんどう|絹さや/, { 枚: 2, 本: 2 }],
+  [/水菜|みずな|ミズナ/, { 株: 50, 束: 200, 袋: 200 }], [/ほうれんそう|ホウレンソウ/, { 株: 30, 束: 300, 袋: 200 }], [/ルッコラ/, { 株: 15, 袋: 40 }], [/ブロッコリー/, { 房: 15, 株: 300 }], [/カリフラワー/, { 房: 15, 株: 400 }],
+  [/芽キャベツ/, { 個: 12 }], [/たらの芽/, { 本: 5 }], [/ししとう|シシトウ/, { 本: 5 }], [/オリーブ(?!油|オイル)/, { 個: 3, 粒: 3 }], [/いちご|苺/, { 個: 15 }],
+  [/里いも|里芋|さといも|サトイモ/, { 個: 50 }], [/新じゃが/, { 個: 40 }], [/ほたて|ホタテ/, { 個: 25 }], [/^(かき|生がき|牡蠣|カキ)$/, { 個: 20 }], [/えび|エビ|海老/, { 尾: 25, 匹: 25 }],
+  [/かにかま|かに風味|カニ風味|カニカマ/, { 本: 10 }], [/シュウマイ|シューマイ/, { 個: 15 }], [/ナゲット/, { 個: 20 }], [/しめさば/, { 枚: 10 }],
+  [/梅干し|梅干|^梅肉/, { 個: 10 }], [/ちくわ|竹輪/, { 本: 30 }], [/魚肉ソーセージ/, { 本: 75 }], [/ウインナー|ソーセージ/, { 本: 20 }], [/はんぺん/, { 枚: 100 }], [/さつま揚げ/, { 枚: 40, 個: 40 }], [/うずら/, { 個: 10 }], [/ミニトマト|プチトマト/, { 個: 15 }], [/そうめん|ひやむぎ|冷や麦/, { 束: 50, 把: 50 }], [/昆布|こんぶ/, { 枚: 2 }], [/手羽中/, { 本: 25 }], [/手羽元/, { 本: 55 }], [/手羽先/, { 本: 55 }], [/ブイヨン|固形コンソメ|固形スープ|スープの素/, { 個: 5 }], [/がんもどき/, { 個: 50 }]);
 // 大さじ・小さじ・カップに g / ml を添える（大さじ1=15ml・小さじ1=5ml・カップ1=200ml）
 // 重さは『女子栄養大学の毎日おかず』の「標準計量カップ・スプーンによる重量一覧（実測値）」: [見つけ方, 大さじ1のg, "ml"（水と同じ扱い）, カップ1のg]
 // 本の表: 水・酢・酒 15g/200g、しょうゆ・みりん・みそ 18g/230g、塩 18g/240g、あら塩 15g/180g、砂糖 9g/130g、小麦粉 9g/110g、かたくり粉 9g/130g、牛乳 15g/210g、
@@ -5294,11 +5322,15 @@ const PRICE100 = [[/うに|ウニ|いくら|イクラ|からすみ|キャビア/
 // 材料の量をグラムに（分からなければ null）
 function gramsOf(name, amount) {
   const a = String(amount || ""), nm = normName(name);
+  // 2026-12-02: 「100gのもの3尾」は1尾100gが3尾（100gと見ていた）。魚の尾は頭・骨・内臓を除く分（約55%）にする
+  { const m = a.match(/(\d+(?:\.\d+)?)\s*gの(?:もの)?\s*(\d+(?:\.\d+)?)\s*(尾|匹|個|本|枚|切れ)/); if (m) return +m[1] * +m[2] * (/尾|匹/.test(m[3]) ? 0.55 : 1); }
   const g = a.match(/(\d+(?:\.\d+)?)\s*(kg|g|ｇ)(?![a-z])/); if (g) return +g[1] * (g[2] === "kg" ? 1000 : 1);
   const ml = a.match(/(\d+(?:\.\d+)?)\s*(ml|mL|cc|L)(?![a-z])/); if (ml) return +ml[1] * (ml[2] === "L" ? 1000 : 1);
   const v = vegOf(name), n = v ? vegN(name, a, v) : null, nk = kanaN(nm), t = UNIT_G.find(([re]) => re.test(nm) || re.test(nk));   // 2026-12-01: 鶏モモ肉（カタカナ）も1枚300gと見る（20gと見ていた）
-  if (v && n != null && t) { const per = t[1][v.u] || Object.values(t[1])[0]; if (per) return n * per; }
-  const p = pqAll(a)[0]; if (!p) return null;
+  const p = pqAll(a)[0];
+  // 2026-12-02: 「玉ねぎ5枚」「トマト2枚」のように、野菜の数えかた（個）と違う単位の重さが表にあれば、そちらを使う（5個分と見ていた）
+  if (v && n != null && t && !(p && p.u !== v.u && t[1][p.u])) { const per = t[1][v.u] || Object.values(t[1])[0]; if (per) return n * per; }
+  if (!p) return null;
   if (t && t[1][p.u]) return p.n * t[1][p.u];
   const DEF = { 切れ: 80, 尾: 80, 枚: /魚|さば|サバ|鮭|サケ|ザケ|たら|タラ|ダラ|あじ|アジ|ぶり|ブリ|いわし|イワシ|かじき|カジキ/.test(nm) ? 100 : /肉|ハム|ベーコン/.test(nm) ? 20 : /パン/.test(nm) ? 60 : 10, 個: /卵/.test(nm) ? 55 : /チーズ/.test(nm) ? 18 : 100, 丁: 300, 袋: 200, パック: 100, 缶: 70, 本: /ソーセージ|ウインナ/.test(nm) ? 20 : /小ねぎ|細ねぎ|わけぎ|万能ねぎ|青ねぎ/.test(nm) ? 5 : /とうがらし|唐辛子/.test(nm) ? 1 : 100, 束: 200, 株: 200, かけ: 10 };
   return DEF[p.u] != null ? p.n * DEF[p.u] : null;
