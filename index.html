@@ -2344,12 +2344,29 @@ const ingG = (name, amount) => { const a = String(amount || ""); if (/^(水|湯|
   const sq = spoonQ(name, a), m = sq && sq.match(/\(([\d.]+)g\)/); if (m) return +m[1];
   const g = gramsOf(name, a.replace(/分/g, "")); if (g != null) return g;
   if (/少々|少量|ひとつまみ|ふたつまみ/.test(a)) return .5; return null; };
+// 2026-12-02: 「〔べったら漬・つくりやすい分量〕大根：400g」のように多めに作る付け合わせは、全量ではなく、食べる分だけ数える。
+//   食べる分は「べったら漬：25g」の行（グラムか大さじ・小さじ）。割合＝食べる分のグラム÷付け合わせの材料のグラムの合計。
+//   食べる分の行は、付け合わせの材料で数えるので、行そのものは数えない（鶏そぼろ：50g が鶏肉として二重に入らないように）
+const BATCH_RE = /^〔([^〕・]+)・(?:つくりやすい|作りやすい)分量〕/;
+const spoonG = a => { const m = String(a || "").match(/(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)/); return m ? numOf(m[2]) * { 大さじ: 15, 小さじ: 5, カップ: 200 }[m[1]] : null; };
+function batchRatio(r) {
+  const ings = ingsOf(r), names = [...new Set(ings.map(i => (String(i.name).match(BATCH_RE) || [])[1]).filter(Boolean))], ratio = {}, eat = new Set();
+  names.forEach(b => {
+    const mine = ings.filter(i => String(i.name).startsWith(`〔${b}〕`) || String(i.name).startsWith(`〔${b}・`));
+    const tot = mine.reduce((x, i) => x + (ingG(i.name, i.amount) || 0), 0);
+    const e = ings.find(i => !/^〔/.test(String(i.name)) && normName(i.name).startsWith(b));
+    const eg = e ? (ingG(e.name, e.amount) ?? spoonG(e.amount)) : null;
+    if (e && eg > 0 && tot > 0) { ratio[b] = Math.min(1, eg / tot); eat.add(e); }
+  });
+  return { of: i => { if (eat.has(i)) return null; const m = String(i.name).match(/^〔([^〕・]+)[〕・]/); return m && ratio[m[1]] != null ? ratio[m[1]] : 1; } };
+}
 const RN_ = new Map();
 // レシピ1人分の11項目。カロリー・たんぱく質・脂質・炭水化物と塩分は、本に書いてある値があればそれを使う（調理で変わる分も入っているので）
 function recipeNut(r) {
   if (!r) return null; const key = r.id + "|" + (r.ingredients || "").length; if (RN_.has(key)) return RN_.get(key);
   const sv = +r.servings || 2, t = Object.fromEntries(NK.map(k => [k, 0])); let known = 0, all = 0;
-  ingsOf(r).forEach(i => { if (/^(水|湯|お湯|熱湯|氷)$/.test(normName(i.name))) return; all++; const row = nutRow(i.name), g = ingG(i.name, i.amount); if (!row || g == null) return; known++; NK.forEach((k, j) => { t[k] += row[j] * g / 100 / sv; }); });
+  const bt = batchRatio(r);
+  ingsOf(r).forEach(i => { if (/^(水|湯|お湯|熱湯|氷)$/.test(normName(i.name))) return; const f = bt.of(i); if (f == null) return; all++; const row = nutRow(i.name), g = ingG(i.name, i.amount); if (!row || g == null) return; known++; NK.forEach((k, j) => { t[k] += row[j] * g * f / 100 / sv; }); });
   ["kcal", "p", "f", "c"].forEach(k => { if (+r[k] > 0) t[k] = +r[k]; });
   const sm = String(r.memo || "").match(/塩分\s*([\d.]+)\s*g/); if (sm) t.salt = +sm[1];
   t.cover = all ? known / all : 1; RN_.set(key, t); return t;
