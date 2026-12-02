@@ -2361,6 +2361,9 @@ const BATCH_EAT_G = 30;
 const spoonG = a => { const m = String(a || "").match(/(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)/); return m ? numOf(m[2]) * { 大さじ: 15, 小さじ: 5, カップ: 200 }[m[1]] : null; };
 function batchRatio(r) {
   const ings = ingsOf(r), names = [...new Set(ings.map(i => (String(i.name).match(BATCH_RE) || [])[1]).filter(Boolean))], ratio = {}, eat = new Set();
+  // 「※練りみそは作りやすい分量」と注意書きにある物は、「赤みそ（※練りみそ）」のような行が付け合わせ。食べる分は書いていないので30g
+  const pn = ingNotesOf(r).map(t => (t.match(/^(.+?)は(?:作りやすい|つくりやすい)分量/) || [])[1]).filter(Boolean), pg = {};
+  pn.forEach(b => { const mine = ings.filter(i => String(i.name).includes(`（※${b}`)); const tot = mine.reduce((x, i) => x + (ingG(i.name, i.amount) || 0), 0); if (tot > 0) pg[b] = Math.min(1, BATCH_EAT_G / tot); });
   names.forEach(b => {
     const mine = ings.filter(i => String(i.name).startsWith(`〔${b}〕`) || String(i.name).startsWith(`〔${b}・`));
     const tot = mine.reduce((x, i) => x + (ingG(i.name, i.amount) || 0), 0);
@@ -2368,7 +2371,7 @@ function batchRatio(r) {
     const eg = e ? (ingG(e.name, e.amount) ?? spoonG(e.amount) ?? (/適量|好み|少々|^$/.test(String(e.amount || "").trim()) ? BATCH_EAT_G : null)) : null;
     if (e && eg > 0 && tot > 0) { ratio[b] = Math.min(1, eg / tot); eat.add(e); }
   });
-  return { of: i => { if (eat.has(i)) return null; const nm = String(i.name), m = nm.match(/^〔([^〕]+?)(?:・(?:つくりやすい|作りやすい)分量)?〕/); const f = m && ratio[m[1]] != null ? ratio[m[1]] : 1; return f * discardF(r, nm); } };
+  return { of: i => { if (eat.has(i)) return null; const nm = String(i.name), m = nm.match(/^〔([^〕]+?)(?:・(?:つくりやすい|作りやすい)分量)?〕/); const pk = Object.keys(pg).find(b => nm.includes(`（※${b}`)); const f = m && ratio[m[1]] != null ? ratio[m[1]] : pk ? pg[pk] : 1; return f * discardF(r, nm); } };
 }
 // 2026-12-02: 捨てる液（漬け地・ピクルス液・漬け床・野菜をつける塩水・漬物の漬け汁）は、口に入る分だけ数える。
 //   口に入る分は1/3とみなす（市川市のレシピの栄養計算の例: 漬け汁の2/3を捨てるとき、1/3が口に入るとして計算）。
@@ -3932,7 +3935,7 @@ UNIT_G.unshift([/^小玉ねぎ|ペコロス|小たまねぎ/, { 個: 30 }], [/^�
   [/芽キャベツ/, { 個: 12 }], [/たらの芽/, { 本: 5 }], [/ししとう|シシトウ/, { 本: 5 }], [/オリーブ(?!油|オイル)/, { 個: 3, 粒: 3 }], [/いちご|苺/, { 個: 15 }],
   [/里いも|里芋|さといも|サトイモ/, { 個: 50 }], [/新じゃが/, { 個: 40 }], [/ほたて|ホタテ/, { 個: 25 }], [/^(かき|生がき|牡蠣|カキ)$/, { 個: 20 }], [/えび|エビ|海老/, { 尾: 25, 匹: 25 }],
   [/かにかま|かに風味|カニ風味|カニカマ/, { 本: 10 }], [/シュウマイ|シューマイ/, { 個: 15 }], [/ナゲット/, { 個: 20 }], [/しめさば/, { 枚: 10 }],
-  [/梅干し|梅干|^梅肉/, { 個: 10 }], [/ちくわ|竹輪/, { 本: 30 }], [/魚肉ソーセージ/, { 本: 75 }], [/ウインナー|ソーセージ/, { 本: 20 }], [/はんぺん/, { 枚: 100 }], [/さつま揚げ/, { 枚: 40, 個: 40 }], [/うずら/, { 個: 10 }], [/ミニトマト|プチトマト/, { 個: 15 }], [/手羽中/, { 本: 25 }], [/手羽元/, { 本: 55 }], [/手羽先/, { 本: 55 }], [/ブイヨン|固形コンソメ|固形スープ/, { 個: 5 }], [/がんもどき/, { 個: 50 }]);
+  [/梅干し|梅干|^梅肉/, { 個: 10 }], [/ちくわ|竹輪/, { 本: 30 }], [/魚肉ソーセージ/, { 本: 75 }], [/ウインナー|ソーセージ/, { 本: 20 }], [/はんぺん/, { 枚: 100 }], [/さつま揚げ/, { 枚: 40, 個: 40 }], [/うずら/, { 個: 10 }], [/ミニトマト|プチトマト/, { 個: 15 }], [/そうめん|ひやむぎ|冷や麦/, { 束: 50, 把: 50 }], [/昆布|こんぶ/, { 枚: 2 }], [/手羽中/, { 本: 25 }], [/手羽元/, { 本: 55 }], [/手羽先/, { 本: 55 }], [/ブイヨン|固形コンソメ|固形スープ/, { 個: 5 }], [/がんもどき/, { 個: 50 }]);
 // 大さじ・小さじ・カップに g / ml を添える（大さじ1=15ml・小さじ1=5ml・カップ1=200ml）
 // 重さは『女子栄養大学の毎日おかず』の「標準計量カップ・スプーンによる重量一覧（実測値）」: [見つけ方, 大さじ1のg, "ml"（水と同じ扱い）, カップ1のg]
 // 本の表: 水・酢・酒 15g/200g、しょうゆ・みりん・みそ 18g/230g、塩 18g/240g、あら塩 15g/180g、砂糖 9g/130g、小麦粉 9g/110g、かたくり粉 9g/130g、牛乳 15g/210g、
