@@ -6401,7 +6401,7 @@ function nutShort(plans, days) {
 function weekCheck(ws, plans) {
   const P = plans || S.plans, days = weekDays(ws || weekStartOf(today())), we = days[days.length - 1], t = today(), out = [];
   const add = (lv, k, msg) => out.push({ lv, k, msg });
-  const live = days.filter(d => d >= t), fut = P.filter(p => p.date >= t && p.date <= we && p.status !== "作った");
+  const live = days.filter(d => d >= t), fut = P.filter(p => p.date >= t && p.date >= days[0] && p.date <= we && p.status !== "作った");
   const dm = (d, m) => `${fmtDay(d)}${MEAL_LABEL[m] || m}`;
   // 似た料理（同じ日・前後の日）
   const seen = new Set(); live.forEach(d => likeOnDay(d, P).forEach(([a, b]) => { const k = [a.id, b.id].sort().join(); if (seen.has(k)) return; seen.add(k); add("ng", "似た料理", `${dm(a.date, a.meal)}「${a.title}」と${dm(b.date, b.meal)}「${b.title}」が似た料理`); }));
