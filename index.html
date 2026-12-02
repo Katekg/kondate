@@ -1327,7 +1327,7 @@ function sumAmounts(list) {
 }
 // 2026-12-01: 名前の後ろに加工品の言葉が付いた物は、別の物（ピーナッツ と ピーナッツクリーム、ごま と ごま油、米 と 米粉 など）。
 //   「ピーナッツ」のレシピ（たたきごぼう）が、在庫のピーナッツクリームを使う料理として数えられていた
-const PROC_RE = /^(クリーム|バター|ペースト|ジャム|ソース|オイル|油|ドレッシング|たれ|タレ|ジュース|ミルク|粉|パウダー|チップス|スプレッド)/;
+const PROC_RE = /^(クリーム|バター|ペースト|ジャム|ソース|オイル|油|ドレッシング|たれ|タレ|ジュース|ミルク|粉|パウダー|チップス|スプレッド|胡椒|こしょう|コショウ|果汁|酢|茶)/;   // 2026-12-02: ゆず と ゆず胡椒 は別の物
 const procOf = (long, short) => { if (!(long.startsWith(short) && long.length > short.length)) return false; const r = long.slice(short.length); return PROC_RE.test(r) || PROC_RE.source.slice(2, -1).split("|").some(w => r.startsWith(kanaN(w))); };   // 名前はひらがなに直して比べている
 // 2026-12-01: 生のトマト・コーンと、缶詰め（カットトマト缶・トマト水煮・コーン缶）は別の物（生トマト2個の料理が、在庫のトマト缶を使う料理と数えられ、缶が残っていた）
 const CANNED_RE = /缶|水煮|ホール|カット|クリーム/, canKind = n => /トマト|コーン/.test(n) && !/ケチャップ|ジュース|ソース|ペースト|ピューレ|ミニ|プチ/.test(n) ? (CANNED_RE.test(n) ? "can" : "raw") : "";
@@ -1986,7 +1986,7 @@ async function autoSikomi() {
   const done = (() => { try { return JSON.parse(SET("仕込み自動") || "{}") || {}; } catch (e) { return {}; } })(), mine = done[ws] || [];
   if (mine.length) return;   // 2026-12-02: 自動で入れる仕込みは週1つまで（同じ日に2つ入っていた）
   // 2026-12-01: 仕込みも、本のレシピだけ（本にない「大根の甘酢漬け」が入っていた）。本の漬物・ピクルス・なます（日持ち3日以上の副菜）から選ぶ
-  const cands = (S.recipes || []).filter(r => bookOf(r) && (/仕込み用/.test(r.memo || "") || (/漬|ピクルス|なます/.test(r.title) && kindOf(r) === "副菜" && (+r.keepDays || 0) >= 3)) && (+r.keepDays || 0) <= 7 && !stockOutOf(r) && !mine.includes(r.id) && !S.plans.some(p => p.recipeId === r.id && p.date >= ws && p.date <= we));
+  const cands = (S.recipes || []).filter(r => bookOf(r) && (/仕込み用/.test(r.memo || "") || (/漬|ピクルス|なます/.test(r.title) && kindOf(r) === "副菜" && (+r.keepDays || 0) >= 3)) && !stepsOf(r).some(t => /週間|か月|ヶ月|カ月/.test(t)) && !/調味料になる|調味料として|薬味|隠し味/.test(r.memo || "") && !stockOutOf(r) && !mine.includes(r.id) && !S.plans.some(p => p.recipeId === r.id && p.date >= ws && p.date <= we));
   if (!cands.length) return;
   const lefts = leftovers(S.plans.filter(p => p.date >= today()), we), res = reservations(planGroups());
   // 残る量が、仕込みのレシピの量（白菜1/8株など）以上あるか。野菜は野菜の単位にそろえて比べる
@@ -2002,13 +2002,20 @@ async function autoSikomi() {
   const keep = Math.max(1, +r.keepDays || 3), cookDay = d => { const l = S.plans.filter(p => p.date === d && p.meal === "夜"); return l.length && !l.some(isOut) && l.some(p => !isLo(p)); };
   const day = weekDays(ws).filter(d => (d > today() || (d === today() && new Date().getHours() < 15)) && d < we && !S.plans.some(p => isSik(p) && p.date === d)).find(cookDay);
   if (!day) return;
-  let eat = weekDays(ws).filter(d => d > day && d <= we && d <= shiftDay(day, keep) && (l => l.length && !l.some(isOut))(S.plans.filter(p => p.date === d && p.meal === "夜")));
+  // 2026-12-02: 食べるのは、週末までの朝・昼・夜のうち、その献立に合う食事だけ（1日1回まで。夜→昼→朝の順に見る）。
+  //   合う食事: ご飯がある・パンの食事ではない・ほかの漬物が無い・主菜の系統（和・洋・中…）が合う
+  const pcu = tagsOf(r).cu, PK_RE = /漬|ピクルス|なます/;
+  const fits = (d, m) => { const l = S.plans.filter(p => p.date === d && p.meal === m); if (!l.length || l.some(isOut)) return false;
+    const rs = l.map(p => recipeOf(p.recipeId)).filter(Boolean);
+    if (!l.some(p => /^白ごはん/.test(p.title)) || rs.some(x => /パン|トースト|サンド/.test(x.title)) || l.some(p => PK_RE.test(p.title))) return false;
+    const mains = rs.filter(x => kindOf(x) === "主菜"); return !mains.length || mains.every(x => { const c = tagsOf(x).cu; return c === pcu || (pcu === "和" && /^(中|韓)$/.test(c)) || (/^(中|韓)$/.test(pcu) && c === "和"); }); };
+  let eat = weekDays(ws).filter(d => d > day && d <= we && d <= shiftDay(day, keep)).map(d => ["夜", "昼", "朝"].map(m => ({ d, m })).find(x => fits(x.d, x.m))).filter(Boolean);
   { const main = ingsOf(r)[0], st = main && matchStock(main.name), v = st && vegOf(normName(st.name));
     if (v) { const per = vegN(st.name, main.amount, v) / (+r.servings || 2) * 2, left = vegN(st.name, st.qty, v) - (res[st.id] || []).reduce((t, y) => t + (vegN(st.name, y.amount, v) || 0), 0); if (per > 0) eat = eat.slice(0, Math.max(0, Math.floor(left / per + 1e-6))); } }
   if (!eat.length) return;
   sikBusy = true;
   try {
-    const ps = [{ id: "", date: day, meal: SIKOMI, title: r.title, recipeId: r.id, people: "1", leftover: "", status: "予定" }, ...eat.map(x => ({ id: "", date: x, meal: "夜", title: r.title, recipeId: r.id, people: "2", leftover: "TRUE", status: "予定" }))];
+    const ps = [{ id: "", date: day, meal: SIKOMI, title: r.title, recipeId: r.id, people: "1", leftover: "", status: "予定" }, ...eat.map(x => ({ id: "", date: x.d, meal: x.m, title: r.title, recipeId: r.id, people: "2", leftover: "TRUE", status: "予定" }))];
     done[ws] = [...mine, r.id]; Object.keys(done).forEach(k => { if (k < shiftDay(ws, -28)) delete done[k]; });
     const v = JSON.stringify(done); S.settings["仕込み自動"] = v;
     await run("saveSetting", "仕込み自動", v); await run("savePlans", ps); await load();
@@ -2578,7 +2585,7 @@ function openRules() {
       "出番の少ない材料（その料理専用の物）は買わない",
       "枠の表示（簡単・レシピ・作り置き）は中身に合わせる",
       "量の考え方: 料理は、食べる人数の合計で作る（2人×食べる回数。夜に作って翌日の昼も食べるなら4人分）。本の分量は「作りやすい量」なので、そのまま使わない",
-      "仕込み（本の浅漬け・ピクルス・なますなど、日持ち7日以内）は週の初めに入れ、その週のうちに食べきる量だけ作る（週末までの夜の副菜で食べる回数分。余る野菜で足りる回数まで）。材料が全部在庫にある物だけ。本にない料理や、にんにくの酢漬けのような長く保存する物は自動では入れない。おやつは自分で選ぶ",
+      "仕込み（本の浅漬け・ピクルス・なますなど）は週の初めに入れ、その週のうちに使い切る量だけ作る。出すのは、週末までの朝・昼・夜のうち献立に合う食事だけ（1日1回まで。ご飯がある・パンの食事ではない・ほかの漬物が無い・主菜の系統が合う）。量はその回数分（2人分×回数）で、余る野菜で足りる回数まで。材料が全部在庫にある物だけ。本にない料理や、漬かるまで何週間もかかる物は自動では入れない。おやつは自分で選ぶ",
       "にんにく・しょうがの「かけ」、魚の「切れ・尾」、卵の「個」など、半端に分けられない物は1つ単位に切り上げる",
     ]],
     ["⚖ 許容値", [
