@@ -918,10 +918,18 @@ function keyGate(msg) {
   d.querySelector("form").addEventListener("submit", e => { e.preventDefault(); const v = kin.value.trim(); if (!v) return; try { localStorage.setItem("kdKey", v); } catch (x) {} d.querySelector("form").style.visibility = "hidden"; setTimeout(() => location.reload(), 400); });   // 少し待ってから読み直す（その間にパスワードを保存するかを聞かれる）
 }
 const keyErr = e => { const m = String((e && e.message) || e); if (/^(Error:\s*)?KEY/.test(m)) { try { localStorage.removeItem("kdKey"); } catch (x) {} keyGate("鍵がちがいます。もう一度入れてください。"); } return e; };
+// 2026-12-02: レシピが増えて返事が約3MBになり、iPhoneで受け取れなくなった（Load failed）。
+//   ほどける端末では、サーバーに gzip で送ってもらい（約5分の1）、ここで元に戻す。ほどけない端末は今までどおり
+const CAN_GZ = typeof DecompressionStream === "function";
+async function unGz(j) {
+  if (!j || !j.z) return j;
+  const b = Uint8Array.from(atob(j.z), c => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+}
 const runSrv = (fn, ...a) => (inGAS
   ? new Promise((ok, ng) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => ng(e && e.message ? e : new Error(String(e)))).api(fn, KEY(), a))
   : (!KEY() ? (keyGate(), Promise.reject(new Error("KEY: 鍵がありません")))
-    : fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn, key: KEY(), args: a }) }).then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error); return j.r; }))
+    : fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn, key: KEY(), args: a, z: CAN_GZ ? 1 : 0 }) }).then(r => r.json()).then(unGz).then(j => { if (!j.ok) throw new Error(j.error); return j.r; }))
 ).catch(e => { throw keyErr(e); });
 // 本番の画面では、テスト版のAIの作業を拾わない（テスト版では、本番の作業を拾わない）
 const run0 = (fn, ...a) => TEST ? testRun(fn, ...a)
