@@ -5447,7 +5447,7 @@ function rulePlan(tg, keepPlans, opt) {
   const coreT = t => "T:" + String(t).replace(/[（(].*?[）)]/g, "").replace(/豚|牛|鶏|合いびき|ひき|薄切り|切り落とし|こま切れ|こま|ロース|肩|もも|むね|胸|バラ|肉|の|と|風|簡単|基本/g, "");
   const hsh = t => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) / 4294967296; };
   // sh: この料理に回せる1人分の予算（円）。0なら値段を見ない
-  const keepByDay = new Map(); keepPlans.filter(p => p.date >= shiftDay(t0, -2) && !isLo(p) && !isOut(p) && p.recipeId).forEach(p => keepByDay.set(p.date, (keepByDay.get(p.date) || []).concat(p.recipeId)));
+  const keepByDay = new Map(); keepPlans.filter(p => p.date >= shiftDay(t0, -2) && !isOut(p) && p.recipeId).forEach(p => keepByDay.set(p.date, (keepByDay.get(p.date) || []).concat(p.recipeId)));
   const NOODLE_RE = /パスタ|スパゲ|うどん|そば|そうめん|にゅうめん|ラーメン|ビーフン|焼きそば|ペペロンチーノ/;
   const STC = opt._stc || new Map(), starchOf = r => { if (!STC.has(r.id)) STC.set(r.id, /じゃがいも|じゃが芋|ポテト|かぼちゃ|さつまいも|里芋|さといも|長いも|マカロニ|パスタ|スパゲ|春雨|はるさめ/.test(r.title + " " + ingsOf(r).slice(0, 4).map(i => i.name).join(" "))); return STC.get(r.id); };
   const MI = opt._mi || new Map(), miOf = r => { if (!MI.has(r.id)) MI.set(r.id, { m: mainIngs(r), k: kindOf(r), e: isEasyRecipe(r) }); return MI.get(r.id); };
@@ -5802,6 +5802,7 @@ function rulePlanU(tg, keepPlans, opt) {
   // 2026-12-02: 予算に合わせてから、予算の中で栄養を良くする。それでも栄養がひどく足りない日があるときだけ、予算を1割までこえて足す（こえた額は書き置きに出す）
   try { res = fitBudget(res, keepPlans, opt); } catch (e) { console.warn("fitBudget", e); }
   try { res = nutOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("nutOpt", e); }
+  try { res = ruleRepair(res, keepPlans, opt, toPlans); } catch (e) { console.warn("ruleRepair", e); }
   try { const lim0 = res.lim; if (lim0) { const r2 = nutOpt({ ...res, lim: lim0 * 1.1 }, keepPlans, { ...opt, minGain: .8 }, toPlans, wOf);
       if (r2.cost > lim0 && r2.nutScore < (res.nutScore ?? Infinity) - .5) res = { ...r2, lim: lim0, over: true, note: String(r2.note || "") + `栄養が大きく足りない日があったため、予算を約${Math.round(r2.cost - lim0).toLocaleString()}円こえて、野菜などの料理を足しました（予算の1割まで）。` }; else res = { ...res, lim: lim0 }; } } catch (e) { console.warn("nutRescue", e); }
   // 2026-12-02: 標準の11項目で、目標の7割に届かない（食塩はこえる）日を、案の書き置きに出す
@@ -5815,6 +5816,34 @@ function rulePlanU(tg, keepPlans, opt) {
 //   栄養（カロリー・たんぱく質）が元の料理の8割より少ない物、前後の日と主な材料が同じ物、期限切れで捨てる物が増える物は採らない
 // 2026-12-02: 栄養（標準の11項目）を良くする入れ替え。昼・夜の副菜・汁物を、本のほかの副菜・汁物に替えてみるか、副菜・汁物が無い夜に足してみて、
 //   1週間の栄養の点（nutScore の合計）が下がる物を採る。予算をこえない・買い物を1回で200円より増やさない・捨てる在庫を増やさない
+// 2026-12-03: 最後の見直し。安くする・栄養を良くする入れ替え（costOpt・fitBudget・nutOpt）のあとで、
+//   決まりのチェック（weekCheck）と同じ見方で「似た料理」「朝は火も包丁もほぼ使わない」を確かめ、合わない料理を、同じ種類の本の料理に入れ替える。
+//   （12月の試しで、作り置きの次の日に似た料理・朝に炊き込みご飯、が入っていた）。予算は、元より上がるときは1割こえまで
+function ruleRepair(res, keepPlans, opt, toPlans) {
+  const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), lim = res.lim || Infinity, noBuy = new Set(opt.noBuyDays || []);
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const stockOnly = r => ingsOf(r).every(i => isSeasN(normName(i.name)) || isRice(i.name) || /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), false) || (m => m && hasQty(m))(matchStock(i.name)));
+  const days = [...new Set(meals.map(x => x.date))].sort(), src = x => x.leftover ? (meals.filter(y => !y.leftover && y.recipe_id === x.recipe_id && y.date <= x.date).sort((a, b) => b.date.localeCompare(a.date))[0] || null) : x;
+  const bad = () => { const P = toPlans({ meals }), out = new Set();
+    days.forEach(d => likeOnDay(d, P).forEach(pr => pr.forEach(p => { const i = /^rq(\d+)$/.exec(p.id); const x = i && meals[+i[1]], s0 = x && src(x); if (s0) out.add(s0); })));
+    meals.forEach(x => { if (x.meal === "朝" && !x.leftover) { const r = recipeOf(x.recipe_id); if (r && bookOf(r) && !isMorningEasy(r)) out.add(x); } });
+    return [...out].sort((a, b) => b.date.localeCompare(a.date)); };
+  let cur = bad(); const tried = new Set(), c0 = usedCost(meals), cap = Math.max(lim * 1.1, c0);
+  for (let g = 0; g < 10 && Date.now() - t0 < 20000; g++) {
+    const x = cur.find(y => !tried.has(y)); if (!x) break; tried.add(x);
+    const r0 = recipeOf(x.recipe_id); if (!r0) continue;
+    const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))];
+    const cands = recipeBook().filter(r => bookOf(r) && kindOf(r) === k && !U.has(r.id) && Rt[r.id] !== "bad" && !recent.has(r.id) && !restDish(r) && (+r.kcal || 0) >= (+r0.kcal || 0) * .7 && (+r.p || 0) >= (+r0.p || 0) * .7
+      && (x.meal !== "朝" || isMorningEasy(r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title)) && (!noBuy.has(x.date) || stockOnly(r))).sort((a, b) => ryOf(a.id) - ryOf(b.id)).slice(0, 40);
+    let best = null, bestN = cur.length;
+    for (const r of cands) { if (Date.now() - t0 > 20000) break;
+      const old = rows.map(y => [y, y.recipe_id, y.dish]); rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; });
+      const n = bad().length, ok = usedCost(meals) <= cap; old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; });
+      if (ok && n < bestN) { best = r; bestN = n; if (!n) break; } }
+    if (best) { rows.forEach(y => { y.recipe_id = best.id; y.dish = best.title; }); cur = bad(); tried.clear(); }
+  }
+  return { ...res, meals, cost: Math.round(usedCost(meals)), repairLeft: cur.length };
+}
 function nutOpt(res, keepPlans, opt, toPlans, wOf) {
   const t0 = Date.now(), noBuy = new Set(opt.noBuyDays || []), Rt = rates(), meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.map(x => x.date))].sort();
   const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
@@ -6372,7 +6401,7 @@ function nutShort(plans, days) {
 function weekCheck(ws, plans) {
   const P = plans || S.plans, days = weekDays(ws || weekStartOf(today())), we = days[days.length - 1], t = today(), out = [];
   const add = (lv, k, msg) => out.push({ lv, k, msg });
-  const live = days.filter(d => d >= t), fut = P.filter(p => p.date >= t && p.date <= we && p.status !== "作った");
+  const live = days.filter(d => d >= t), fut = P.filter(p => p.date >= t && p.date >= days[0] && p.date <= we && p.status !== "作った");
   const dm = (d, m) => `${fmtDay(d)}${MEAL_LABEL[m] || m}`;
   // 似た料理（同じ日・前後の日）
   const seen = new Set(); live.forEach(d => likeOnDay(d, P).forEach(([a, b]) => { const k = [a.id, b.id].sort().join(); if (seen.has(k)) return; seen.add(k); add("ng", "似た料理", `${dm(a.date, a.meal)}「${a.title}」と${dm(b.date, b.meal)}「${b.title}」が似た料理`); }));
