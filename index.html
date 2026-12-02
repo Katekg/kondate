@@ -251,6 +251,9 @@ details.add summary { font-weight: 700; cursor: pointer; }
 .bkpimg { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
 .bkpbook { color: #fff; font-size: .9rem; font-weight: 700; text-align: center; margin: 0 0 6px; }
 .bkpz { color: #cfc9dc; font-size: .78em; text-align: center; margin: 0; }
+.bkpv.site .bkpimg { flex: 0 1 auto; max-height: 40%; }
+.bkptx { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; color: #fff; background: rgba(255, 255, 255, .07); border-radius: 12px; padding: 10px 12px; font-size: .92rem; line-height: 1.6; }
+.bkptx ul, .bkptx ol { margin: 4px 0 10px; padding-left: 1.3em; }
 .phv .bkpimg img { width: 100%; max-width: none; max-height: none; border-radius: 6px; }
 .bkpx { flex: none; background: #fff; }
 .phv img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
@@ -1674,13 +1677,15 @@ const bookPageMap = () => {
 };
 // 2026-12-02: サイトのレシピ（キッコーマンサイトなど）は、メモの「画像：URL」の写真を、見るときにサイトから読み込む（コピーはしない）
 const bookPageOf = rid => { try { const m = bookPageMap()[rid]; if (!m) { const u = String((recipeOf(rid) || {}).memo || "").match(/画像[：:](https:\/\/[^\s｜）)]+)/); return u ? { url: u[1], file: u[1], slot: -1 } : null; } const [file, sl] = String(m).split(":"); return { file, slot: sl === undefined ? -1 : +sl || 0 }; } catch (e) { return null; } };
-// 2026-12-02: レシピ元をそのまま開くリンク。サイトのレシピはメモの「出典：URL」のページ（手順の写真つき）、
-//   Kindleの本は自分のKindleでその本を開く（ページは開いたあと自分で移る。本の写しはアプリに入れない）
+// 2026-12-02: レシピ元をそのまま開くリンク。Kindleの本は自分のKindleでその本を開く（ページは開いたあと自分で移る）
+//   サイトのレシピは、いずれサイトが見られなくなっても困らないよう、サイトへのリンクはやめて、料理の写真（ドライブに保存）と
+//   アプリに入っている材料・手順（サイトの原文のまま）を画像の画面に出す（srcStepsHtml）
 const BOOK_ASIN = { "一生使える！野菜のおかず事典300": "B089CJXDDB" };
 const srcLinkOf = r => {
-  const m = String((r && r.memo) || "").match(/出典[：:](https:\/\/[^\s｜）)]+)/); if (m) return { url: m[1], label: "🌐 サイトで手順を見る" };
   const b = bookOf(r), a = b && BOOK_ASIN[b.book]; return a ? { url: "kindle://book?action=open&asin=" + a, label: `📖 Kindleで本を開く${b.page ? "（p." + b.page + "）" : ""}` } : null;
 };
+const isSiteRecipe = r => /出典[：:]https?:/.test(String((r && r.memo) || ""));
+const srcStepsHtml = r => !isSiteRecipe(r) ? "" : `<div class="bkptx"><b>材料（${esc(r.servings || 2)}人分）</b><ul>${String(r.ingredients || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => `<li>${esc(l.replace(/[：:]/, " … "))}</li>`).join("")}</ul><b>作り方</b><ol>${stepsOf(r).map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
 const srcLinkBtn = (r, style) => { const l = srcLinkOf(r); return l ? `<a class="btn alt" href="${esc(l.url)}"${/^https?:/.test(l.url) ? ' target="_blank" rel="noopener"' : ""} style="display:block;text-align:center;text-decoration:none;${style || ""}">${esc(l.label)}</a>` : ""; };
 // 画像の拡大・縮小（2本指でピンチ、ダブルタップで拡大／元に戻す）。拡大中は指1本でスクロール
 function zoomable(box, img) {
@@ -1708,7 +1713,7 @@ async function showBookPage(rids) {
   const v = $("phv"); let cur = 0; v.onclick = null;
   const paint = async () => {
     const r = recipeOf(rids[cur]), pg = bookPageOf(rids[cur]);
-    v.innerHTML = `<div class="bkpv">${rids.length > 1 ? `<div class="bkpt">${rids.map((id, k) => `<button class="chip${k === cur ? " on" : ""}" data-bk="${k}">${esc((recipeOf(id) || {}).title || "")}</button>`).join("")}</div>` : ""}${(b => b ? `<p class="bkpbook">📖 ${esc(b.book)}${b.page ? `（${esc(String(b.page).replace(/^p?\.?/i, "p."))}）` : ""}${r ? `・${esc(r.title)}` : ""}</p>` : "")(bookOf(r))}<div class="bkpimg"><p class="note" style="color:#fff">レシピ元の画像を読み込んでいます…</p></div><p class="bkpz">2本指で広げると拡大・ダブルタップでも拡大／元に戻す</p>${srcLinkBtn(r, "margin-bottom:6px")}<button class="btn ghost bkpx">閉じる</button></div>`;
+    v.innerHTML = `<div class="bkpv${isSiteRecipe(r) ? " site" : ""}">${rids.length > 1 ? `<div class="bkpt">${rids.map((id, k) => `<button class="chip${k === cur ? " on" : ""}" data-bk="${k}">${esc((recipeOf(id) || {}).title || "")}</button>`).join("")}</div>` : ""}${(b => b ? `<p class="bkpbook">📖 ${esc(b.book)}${b.page ? `（${esc(String(b.page).replace(/^p?\.?/i, "p."))}）` : ""}${r ? `・${esc(r.title)}` : ""}</p>` : "")(bookOf(r))}<div class="bkpimg"><p class="note" style="color:#fff">レシピ元の画像を読み込んでいます…</p></div><p class="bkpz">2本指で広げると拡大・ダブルタップでも拡大／元に戻す</p>${srcStepsHtml(r)}${srcLinkBtn(r, "margin-bottom:6px")}<button class="btn ghost bkpx">閉じる</button></div>`;
     v.hidden = false;
     v.querySelectorAll("[data-bk]").forEach(b => b.onclick = e => { e.stopPropagation(); cur = +b.dataset.bk; paint(); });
     v.querySelector(".bkpx").onclick = e => { e.stopPropagation(); v.hidden = true; v.innerHTML = ""; };
