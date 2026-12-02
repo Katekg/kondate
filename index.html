@@ -5489,8 +5489,11 @@ function rulePlanU(tg, keepPlans, opt) {
     res = r2; w = w2; opt = o2;
   }
   try { res = costOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("costOpt", e); }
-  try { res = nutOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("nutOpt", e); }
+  // 2026-12-02: 予算に合わせてから、予算の中で栄養を良くする。それでも栄養がひどく足りない日があるときだけ、予算を1割までこえて足す（こえた額は書き置きに出す）
   try { res = fitBudget(res, keepPlans, opt); } catch (e) { console.warn("fitBudget", e); }
+  try { res = nutOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("nutOpt", e); }
+  try { const lim0 = res.lim; if (lim0) { const r2 = nutOpt({ ...res, lim: lim0 * 1.1 }, keepPlans, { ...opt, minGain: .8 }, toPlans, wOf);
+      if (r2.cost > lim0 && r2.nutScore < (res.nutScore ?? Infinity) - .5) res = { ...r2, lim: lim0, over: true, note: String(r2.note || "") + `栄養が大きく足りない日があったため、予算を約${Math.round(r2.cost - lim0).toLocaleString()}円こえて、野菜などの料理を足しました（予算の1割まで）。` }; else res = { ...res, lim: lim0 }; } } catch (e) { console.warn("nutRescue", e); }
   // 2026-12-02: 標準の11項目で、目標の7割に届かない（食塩はこえる）日を、案の書き置きに出す
   try { const pl = toPlans(res), L = { fib: "食物繊維", ca: "カルシウム", fe: "鉄", va: "ビタミンA", b1: "ビタミンB1", b2: "ビタミンB2", vc: "ビタミンC" };
     const bad = [...new Set(res.meals.map(x => x.date))].sort().map(d => { const ks = new Set(); [1, 2].forEach(i => { const n = nut11(d, i, pl), T = nutTarget(i); MICRO.forEach(k => { if (n[k] < T[k] * .7) ks.add(L[k]); }); if (n.salt > T.salt) ks.add("食塩（多い）"); }); return ks.size ? `${+d.slice(8)}日（${[...ks].join("・")}）` : ""; }).filter(Boolean);
@@ -5508,15 +5511,18 @@ function nutOpt(res, keepPlans, opt, toPlans, wOf) {
   const stockOnly = r => ingsOf(r).every(i => isSeasN(normName(i.name)) || isRice(i.name) || /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), false) || (m => m && hasQty(m))(matchStock(i.name)));
   const T = nutTarget(1), dens = r => { const n = recipeNut(r); return n ? MICRO.reduce((t, k) => t + Math.min(1, n[k] / (T[k] / 3)), 0) - Math.max(0, n.salt - 1.5) : 0; };
   const pool = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && (+r.kcal || 0) >= 15 && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !/(みそ|味噌|たれ|ダレ|ソース|ドレッシング|ペースト)$/.test(r.title) && !/漬|ピクルス/.test(r.title))
-    .map(r => ({ r, d: dens(r), t: tagsOf(r), y: ingsOf(r).filter(i => !(m => m && hasQty(m))(matchStock(i.name))).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / (+r.servings || 2) })).filter(o => o.d > 1.5).sort((a, b) => (b.d - b.y / 150) - (a.d - a.y / 150)).slice(0, 40);
+    .map(r => ({ r, d: dens(r), t: tagsOf(r), y: ingsOf(r).filter(i => !(m => m && hasQty(m))(matchStock(i.name))).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / (+r.servings || 2) })).filter(o => o.d > 1.5).sort((a, b) => (b.d - ryOf(b.r.id) / 60) - (a.d - ryOf(a.r.id) / 60)).slice(0, 40);   // 安くて栄養の多い順（使う量の値段で見る）
+  // 主菜も、安くて栄養の多い本の主菜に替えてみる（たんぱく質は元の8割以上、系統は同じ、揚げ物は増やさない、サラダ・あえ物は主菜にしない）
+  const mpool = recipeBook().filter(r => bookOf(r) && kindOf(r) === "主菜" && (+r.kcal || 0) > 0 && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !/サラダ|マリネ|あえ|和え/.test(r.title))
+    .map(r => ({ r, d: dens(r), t: tagsOf(r) })).sort((a, b) => (b.d - ryOf(b.r.id) / 60) - (a.d - ryOf(a.r.id) / 60)).slice(0, 30);
   const score = ds => weekNutScore(toPlans({ meals }), ds || days);
   let sc = score(); const w0 = wOf({ meals }).length; let buy = shopCost(toPlans({ meals }));
   const lim = res.lim || Infinity;
-  for (let pass = 0, moved = true; pass < 2 && moved && Date.now() - t0 < 12000; pass++) { moved = false;
+  for (let pass = 0, moved = true; pass < 2 && moved && Date.now() - t0 < 15000; pass++) { moved = false;
     // 昼・夜の作る食事（作り置きでない）
     const slots = [...new Set(meals.filter(x => !x.leftover && /^(昼|夜)$/.test(x.meal)).map(x => x.date + "|" + x.meal))];
     for (const key of slots) {
-      if (Date.now() - t0 > 12000) break;
+      if (Date.now() - t0 > 15000) break;
       const [d, m] = key.split("|"); if (noBuy.has(d)) continue;
       const here = meals.filter(x => x.date === d && x.meal === m), main = here.map(x => recipeOf(x.recipe_id)).find(r => r && kindOf(r) === "主菜"); if (!main) continue;
       const mcu = tagsOf(main).cu, U = new Set(meals.map(x => x.recipe_id));
@@ -5524,7 +5530,7 @@ function nutOpt(res, keepPlans, opt, toPlans, wOf) {
       const copiesOf = rid => meals.filter(x => x.recipe_id === rid && x.leftover && x.date > d && x.date <= shiftDay(d, 2));
       const mainCopies = meals.filter(x => x.recipe_id === main.id && x.leftover && x.date > d && x.date <= shiftDay(d, 2));
       const ds = [...new Set([d, ...meals.filter(x => x.leftover && x.date > d && x.date <= shiftDay(d, 2)).map(x => x.date)])], base = score(ds);   // 入れ替えで変わる日だけ計算し直す
-      let best = null, bestS = base - .2;
+      let best = null, bestS = base - (opt.minGain || .2);
       for (const o of pool) {
         if (U.has(o.r.id) || !(o.t.cu === mcu || o.t.cu === "和" || mcu === "和" && /^(中|韓)$/.test(o.t.cu))) continue;
         const trials = [];
@@ -5539,7 +5545,16 @@ function nutOpt(res, keepPlans, opt, toPlans, wOf) {
           undo();
         }
       }
+      // 主菜の入れ替え
+      { const mcp = [here.find(x => x.recipe_id === main.id && !x.leftover), ...mainCopies].filter(Boolean);
+        for (const o of mpool) { if (Date.now() - t0 > 15000) break;
+          if (U.has(o.r.id) || o.t.cu !== mcu || (o.t.how === "揚げる" && tagsOf(main).how !== "揚げる") || (+o.r.p || 0) < (+main.p || 0) * .8 || (noBuy.has(d) && !stockOnly(o.r))) continue;
+          const old = mcp.map(x => [x, x.recipe_id, x.dish]); mcp.forEach(x => { x.recipe_id = o.r.id; x.dish = o.r.title; });
+          const s2 = score(ds);
+          if (s2 < bestS && usedCost(meals) <= lim) { const b2 = shopCost(toPlans({ meals })); if (b2 - buy <= 200 && wOf({ meals }).length <= w0) { best = { o, tr: { kind: "main", mcp } }; bestS = s2; } }
+          old.forEach(([x, id, dd]) => { x.recipe_id = id; x.dish = dd; }); } }
       if (best) { const { o, tr } = best;
+        if (tr.kind === "main") { tr.mcp.forEach(x => { x.recipe_id = o.r.id; x.dish = o.r.title; }); sc = score(); buy = shopCost(toPlans({ meals })); moved = true; continue; }
         if (tr.kind === "swap") [tr.sx, ...copiesOf(tr.sx.recipe_id)].forEach(x => { x.recipe_id = o.r.id; x.dish = o.r.title; });
         else meals.push({ date: d, meal: m, dish: o.r.title, people: 2, who: 0, leftover: false, recipe_id: o.r.id }, ...mainCopies.map(c => ({ date: c.date, meal: c.meal, dish: o.r.title, people: 2, who: 0, leftover: true, recipe_id: o.r.id })));
         sc = score(); buy = shopCost(toPlans({ meals })); moved = true; }
