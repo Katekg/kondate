@@ -5464,7 +5464,7 @@ function rulePlan(tg, keepPlans, opt) {
     if (noBuy.has(d) && (x.buy.length || x.seasBuy.length || oo.length)) return -999;
     if (buyOnly && (x.buy.some(n => !buyOnly.test(n)) || x.seasBuy.length || oo.some(id => !buyOnly.test(normName((stkById.get(id) || {}).name || ""))))) return -999;   // 買ってよい物を決めたとき（安い定番だけ）、それ以外を買う料理は選ばない
     let v = hsh(x.id + key + seed) * (seed ? 6 : 0.8) + wishB(x) - (x.book && avoid.has(x.id) ? 5 : 0);   // 「別の案」: 前の案の料理は選びにくく
-    if (opt.stockFirst) v -= x.seasBuy.length * 3;
+    if (opt.stockFirst) v -= x.seasBuy.length * 8;   // 2026-12-03: 3 → 8（ナンプラー・レモン汁などを1回のために買っていた）
     v -= oo.length * 3 * BUYK;   // 在庫が足りなくなる物は、買う物と同じに見る   // 在庫優先: 無い調味料を買う料理も避ける
     x.sids.forEach(id => { if (must.has(id)) v += (!mustDone.has(id) ? 8 : (mustCnt.get(id) || 0) < 3 ? 4 : 0) * (idleS.has(id) ? 2 : 1); });   // 在庫に残り続けている物（idleUse）は、さらに強く   // 2026-12-01: 2回目・3回目も少し優先（トマト缶3個のうち1個しか使わなかった）   // 使い切りたい食材（まだ使う料理が無い物）を使う料理を優先
     // 2026-12-01: 値段は、その料理で使う量の材料費（在庫の物も入れる。買って余る分は入れない）。在庫を使う料理は、在庫の点（下）で選びやすくしている
@@ -5475,7 +5475,7 @@ function rulePlan(tg, keepPlans, opt) {
     // 2026-11-30: 希望に書いた食材は、買い足す物でも点を引かない（「鮭」と書いても、買う物なので選ばれなかった）
     // 2026-12-01: お店で売っている量（覚えた量）で買う物は、その週に半分以上使えるよう、使う料理を2品まで強く選ぶ
     if (packWant.size) x.buy.forEach(n => { if (packWant.has(n) && (packCnt.get(n) || 0) < 2) v += 6; });
-    { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.2 : -3) * wk * BUYK; }); }   // 希望の料理は、ほかの買い足しも軽く見る
+    { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.5 : -8) * wk * BUYK; }); }   // 2026-12-03: ふだん買わない物 -3 → -8（いか・みょうが・ゆかりなどを1回のために買っていた）   // 希望の料理は、ほかの買い足しも軽く見る
     if (x.book && recent.has(x.id)) v -= 6;
     if (G.get(x.id) === grp) v += 0.5;
     if (Rt[x.id] === "good") v += 1;
@@ -5811,6 +5811,7 @@ function rulePlanU(tg, keepPlans, opt) {
   try { const lim0 = res.lim; res = { ...nutOpt({ ...res, lim: Infinity }, keepPlans, opt, toPlans, wOf), lim: lim0 }; } catch (e) { console.warn("nutOpt", e); }
   try { const lim0 = res.lim; res = { ...ruleRepair({ ...res, lim: Infinity }, keepPlans, opt, toPlans), lim: lim0 }; } catch (e) { console.warn("ruleRepair", e); }
   try { res = nutFill(res, toPlans); } catch (e) { console.warn("nutFill", e); }
+  try { res = stockSingles(res, toPlans); } catch (e) { console.warn("stockSingles", e); }
   res.over = false; res.short = []; res.note = String(res.note || "").replace(/栄養が目標に届かない日があります: [^。]*。/, "").replace(/使う材料の値段の目安は約[\d,]+円/, `使う材料の値段の目安は約${Math.round(usedCost(res.meals)).toLocaleString()}円`);
   return res;
 }
@@ -5825,6 +5826,21 @@ function rulePlanU(tg, keepPlans, opt) {
 // 2026-12-03: 栄養は必ず守る（カロリー・たんぱく質が1人1日の目標の tolNut()% 以上。本人の決定）。予算は見ない。
 //   足りない日は、たんぱく質が足りなければ主菜の量・朝の牛乳・きな粉プロテイン・納豆・冷ややっこ、カロリーだけなら朝のバナナ・牛乳・ご飯の量、の順に、安く足せる物から足す。
 //   牛乳は週3回・納豆は週2回・冷ややっこは週3回まで。量は1.6倍まで
+// 2026-12-03: 在庫にある、そのまま食べる物（みかん・バナナなど。レシピ帳の材料1つの物）が使われずに残るときは、朝に1日1つずつ足して食べきる
+//   （もらったみかん6個が献立に入っていなかった）
+function stockSingles(res, toPlans) {
+  const meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.filter(x => x.meal === "朝").map(x => x.date))].sort();
+  const singles = recipeBook().filter(r => !bookOf(r) && ingsOf(r).length === 1 && isMorningEasy(r) && !/^(牛乳|納豆|白ごはん)/.test(r.title));
+  S.stock.filter(x => hasQty(x) && !isSeas(x) && !isRice(x.name)).forEach(st => {
+    const r = singles.find(z => (m => m && m.id === st.id)(matchStock(ingsOf(z)[0].name))); if (!r) return;
+    for (const d of days) { if (d > st.exp) break;
+      const res2 = reservations(planGroups(toPlans({ meals }))), a = availableQty(st, res2), left = a == null ? null : (pqAll(a)[0] || { n: 0 }).n;
+      if (left != null && left < 2 - 1e-6) break;   // 2人分（2つ）残っていなければ足さない
+      if (meals.some(x => x.date === d && x.meal === "朝" && x.recipe_id === r.id)) continue;
+      meals.push({ date: d, meal: "朝", dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }); }
+  });
+  return { ...res, meals };
+}
 function nutFill(res, toPlans) {
   const meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.map(x => x.date))].sort(), tol = tolNut() / 100;
   const R = id => recipeOf(id), MILK = R("8d87b14da90d4a0e"), KINA = R("kinakoprotein001"), NATTO = R("single0natto0001"), TOFU = R("single0tofu00001"), EDA = R("single0edamame1"), BRO = R("single0broccol1"), BANA = R("fe982ea7e424445c");
