@@ -1426,7 +1426,7 @@ const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && 
 // 2026-12-01: 2文字の名前は、長い方の名前の前か後ろに付くときだけ同じと見る（「にら」が「バニラエッセンス」に当たっていた）
 const subOk = (a, b) => { const [sh, lg] = a.length <= b.length ? [a, b] : [b, a]; return sh.length >= 3 || lg.startsWith(sh) || lg.endsWith(sh); };
 // 2026-12-03: 献立を組んでいる間（同期で動くので在庫は変わらない）は、在庫の当たりを覚えておく（1回組むのに180万回呼ばれ、遅くなっていた）
-let MSC_ = null, RSC_ = null, GIC_ = null;
+let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null;
 function matchStock(name, stock, noSub) {
   if (MSC_ && (!stock || stock === S.stock)) { const k = name + "\u0001" + (noSub ? 1 : 0); if (MSC_.has(k)) return MSC_.get(k); const v = matchStock0(name, null, noSub); MSC_.set(k, v); return v; }
   return matchStock0(name, stock, noSub);
@@ -5432,7 +5432,10 @@ function rulePlan(tg, keepPlans, opt) {
   const PROT = /卵|納豆|豆腐|厚揚げ|油揚げ|ツナ|鮭|サケ|ザケ|さば|サバ|あじ|アジ|ぶり|ブリ|たら|タラ|えび|エビ|いか|イカ|たこ|タコ|ハム|ベーコン|ソーセージ|ウインナ|チーズ|鶏|豚|牛|ひき肉|しらす|ちくわ|かまぼこ|魚|サーモン|ヨーグルト|大豆|さんま|サンマ|いわし|イワシ|かじき|カジキ|ほたて|ホタテ|あさり|アサリ/;
   // 2026-11-30: 料理ごとの下ごしらえ（材料・タグ・値段）は、予算をこえて組み直す時は前の結果を使い回す（組み直しが4回あり、遅くなっていた）
   const info = opt._info || new Map();
+  const myOf = r => Object.fromEntries(ingsOf(r).map(i => [i, matchStock(i.name)]).filter(([, m]) => m && must.has(m.id)).map(([i, m]) => [m.id, ingYen(i.name, i.amount) / (+r.servings || 2)]));
+  // 2026-12-03: 献立を組んでいる間は、料理ごとの下ごしらえを覚えておき、組み直し（1回に10回以上）で使い回す。使い切りたい在庫の分（mY）だけ毎回計算する
   if (!opt._info) pool.forEach(r => {
+    const c0 = IFC_ && IFC_.get(r.id); if (c0) { info.set(r.id, { ...c0, mY: myOf(r) }); return; }
     const ings = ingsOf(r).filter(i => !isSeasN(normName(i.name)) && !/^(水|湯|お湯)$/.test(normName(i.name))), sids = new Set(), buy = [];
     ings.forEach(i => { if (isRice(i.name)) return; const m = matchStock(i.name); if (m && stkById.has(m.id)) sids.add(m.id); else if (!isOptIng(i.name, String(i.amount || ""), false)) buy.push(normName(i.name)); });
     const nm = ings.map(i => i.name).join(" ");
@@ -5447,8 +5450,9 @@ function rulePlan(tg, keepPlans, opt) {
       sauce: /ソース$|たれ$|ドレッシング$|ペースト$|ディップ$|ジャム$|プレザーブ$|コンフィチュール$|シロップ$|^.{0,6}(ソース|たれ)（/.test(r.title) || /ジャム（|ジャム\(/.test(r.title) || /調味料になる|調味料として使|薬味として/.test(r.memo || "") || (+r.kcal < 15 && +r.keepDays >= 60), bread: /パン|トースト|サンド|ピザ|ベーグル|マフィン/.test(r.title), dear: /牛(?!乳)|エビ|えび|ホタテ|ほたて|カニ|かに|うなぎ|いくら|まぐろ|マグロ|鯛|タイ|ブリ|ぶり/.test(r.title + nm),
       yen: recipeYen(r), buyYen: ingsOf(r).filter(i => { const m = matchStock(i.name); return !(m && stkById.has(m.id)); }).reduce((t, i) => t + ingYen(i.name, i.amount), 0) / (+r.servings || 2),
       // 2026-12-01: 使い切りたい在庫（期限までに使わないと捨てる物）の分の値段。もう買ってある物なので、値段の点と予算では数えない
-      mY: Object.fromEntries(ingsOf(r).map(i => [i, matchStock(i.name)]).filter(([, m]) => m && must.has(m.id)).map(([i, m]) => [m.id, ingYen(i.name, i.amount) / (+r.servings || 2)])),
+      mY: myOf(r),
       kcal: +r.kcal || 0, p: +r.p || 0, book: !!bookOf(r) });
+    if (IFC_) IFC_.set(r.id, info.get(r.id));
   });
   const I = r => r && info.get(r.id);
   // 「希望」の欄: 食材・料理の言葉が入った料理を少し優先する（「魚」は魚・魚介の主菜）。「〜なし」「〜以外」などの言い方は読まない
@@ -5792,8 +5796,8 @@ async function startFix(extra, picked, all, ngShop) {
 // 2026-12-01: 組んだ献立で、期限までに使い切れない在庫（豚肉など）が残るときは、その食材を「使い切りたい食材」にして組み直す（2回まで。残りが減った方を使う）
 // 2026-12-03: 組んだ献立を「決まりのチェック」（weekCheck）で確かめ、決まりに合わない所があれば、選び方を変えて1回だけ組み直し、少ない方を使う
 function rulePlanBest(tg, keepPlans, opt) {
-  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); }
-  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = null; }
+  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); }
+  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = null; }
 }
 function rulePlanBest0(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
