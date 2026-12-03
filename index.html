@@ -5615,6 +5615,8 @@ function gramsOf(name, amount) {
   // 2026-12-02: 「玉ねぎ5枚」「トマト2枚」のように、野菜の数えかた（個）と違う単位の重さが表にあれば、そちらを使う（5個分と見ていた）
   if (v && n != null && t && !(p && p.u !== v.u && t[1][p.u])) { const per = t[1][v.u] || Object.values(t[1])[0]; if (per) return n * per; }
   if (!p) return null;
+  // 2026-12-03: 食パンの「12枚切り」などは、1斤（360g）を枚数で割った重さ（1枚60gと見ていた）
+  { const sl = String(name || "").match(/(\d+)\s*枚切り/); if (sl && p.u === "枚" && /パン/.test(nm)) return p.n * 360 / +sl[1]; }
   if (t && t[1][p.u]) return p.n * t[1][p.u];
   const DEF = { 切れ: 80, 尾: 80, 枚: /魚|さば|サバ|鮭|サケ|ザケ|たら|タラ|ダラ|あじ|アジ|ぶり|ブリ|いわし|イワシ|かじき|カジキ/.test(nm) ? 100 : /肉|ハム|ベーコン/.test(nm) ? 20 : /パン/.test(nm) ? 60 : 10, 個: /卵/.test(nm) ? 55 : /チーズ/.test(nm) ? 18 : 100, 丁: 300, 袋: 200, パック: 100, 缶: 70, 本: /ソーセージ|ウインナ/.test(nm) ? 20 : /小ねぎ|細ねぎ|わけぎ|万能ねぎ|青ねぎ/.test(nm) ? 5 : /とうがらし|唐辛子/.test(nm) ? 1 : 100, 束: 200, 株: 200, かけ: 10 };
   return DEF[p.u] != null ? p.n * DEF[p.u] : null;
