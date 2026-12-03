@@ -6100,7 +6100,12 @@ function rulePlanBest0(tg, keepPlans, opt) {
   if (n) { const r2 = rulePlanU(tg, keepPlans, { ...opt, seed: String(opt.seed || "") + "wc" }), n2 = ngOf(r2); if (r2.meals.length && n2 < n) { best = r2; n = n2; } }
   best.checkNg = n; return best;
 }
+// 2026-12-03: 組んだあとの入れ替え（安く・栄養・決まり直し・在庫を使い切る）でも、枠に合う料理だけにする（朝は火も包丁もほぼ使わない・「簡単」の枠は火を使わない）
+//   （「簡単」の昼に、入れ替えで火を使うおにぎりが入っていた）
+let EZ_ = null;
+const slotFit = (d, m, r) => !r || (m === "朝" ? isMorningEasy(r) : !(EZ_ && EZ_.has(d + "|" + m)) || isEasyRecipe(r));
 function rulePlanU(tg, keepPlans, opt) {
+  EZ_ = new Set(tg.filter(x => x.st === "easy").map(x => x.d + "|" + x.m));
   const end = tg.reduce((m, x) => x.d > m ? x.d : m, today());
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
   const wOf = r => wasteRaw(toPlans(r), end), over = r => false;   // 2026-12-03: 予算こえで在庫を使う組み直しを止めない
@@ -6162,7 +6167,7 @@ function useUpStock(res, toPlans) {
     const slots = meals.filter(x => !x.leftover && /^(昼|夜)$/.test(x.meal) && x.date <= st.exp && isSide(recipeOf(x.recipe_id)) && !/漬|ピクルス/.test(x.dish));
     let best = null, bv = sg.v - .3;
     for (const sx of slots) { const copies = [sx, ...meals.filter(y => y.leftover && y.recipe_id === sx.recipe_id && y.date > sx.date && y.date <= shiftDay(sx.date, 2))];
-      for (const r of cands) { if (Date.now() - t0 > 25000) break;
+      for (const r of cands) { if (Date.now() - t0 > 25000) break; if (!copies.every(y => slotFit(y.date, y.meal, r))) continue;
         const old = copies.map(y => [y, y.recipe_id, y.dish]); copies.forEach(y => { y.recipe_id = r.id; y.dish = r.title; });
         const P = toPlans({ meals }), g = buyStockSig(P);
         if (g.v < bv && [...g.names].every(n => sg.names.has(n) || COMMON_ING.test(n)) && wasteRaw(P, end).length <= w && simN(P) <= sim) { best = { copies, r }; bv = g.v; }
@@ -6231,7 +6236,7 @@ function ruleRepair(res, keepPlans, opt, toPlans) {
   const days = [...new Set(meals.map(x => x.date))].sort(), src = x => x.leftover ? (meals.filter(y => !y.leftover && y.recipe_id === x.recipe_id && y.date <= x.date).sort((a, b) => b.date.localeCompare(a.date))[0] || null) : x;
   const bad = () => { const P = toPlans({ meals }), out = new Set();
     days.forEach(d => likeOnDay(d, P).forEach(pr => pr.forEach(p => { const i = /^rq(\d+)$/.exec(p.id); const x = i && meals[+i[1]], s0 = x && src(x); if (s0) out.add(s0); })));
-    meals.forEach(x => { if (x.meal === "朝" && !x.leftover) { const r = recipeOf(x.recipe_id); if (r && bookOf(r) && !isMorningEasy(r)) out.add(x); } });
+    meals.forEach(x => { if (!x.leftover) { const r = recipeOf(x.recipe_id); if (r && bookOf(r) && !slotFit(x.date, x.meal, r)) out.add(x); } });
     return [...out].sort((a, b) => b.date.localeCompare(a.date)); };
   let cur = bad(); const tried = new Set(), c0 = usedCost(meals), cap = Math.max(lim * 1.1, c0);   // lim は Infinity で呼ぶ（2026-12-03: 予算は見ない。候補は安い順なので安い物から選ぶ）
   for (let g = 0; g < 10 && Date.now() - t0 < 20000; g++) {
@@ -6239,7 +6244,7 @@ function ruleRepair(res, keepPlans, opt, toPlans) {
     const r0 = recipeOf(x.recipe_id); if (!r0) continue;
     const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))];
     const cands = recipeBook().filter(r => bookOf(r) && kindOf(r) === k && !U.has(r.id) && Rt[r.id] !== "bad" && !recent.has(r.id) && !restDish(r) && (+r.kcal || 0) >= (+r0.kcal || 0) * .7 && (+r.p || 0) >= (+r0.p || 0) * .7
-      && (x.meal !== "朝" || isMorningEasy(r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title)) && (!noBuy.has(x.date) || stockOnly(r))).sort((a, b) => ryOf(a.id) - ryOf(b.id)).slice(0, 40);
+      && rows.every(y => slotFit(y.date, y.meal, r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title)) && (!noBuy.has(x.date) || stockOnly(r))).sort((a, b) => ryOf(a.id) - ryOf(b.id)).slice(0, 40);
     let best = null, bestN = cur.length, loose = null, looseN = cur.length; const sg0 = buyStockSig(toPlans({ meals }));
     for (const r of cands) { if (Date.now() - t0 > 20000) break;
       const old = rows.map(y => [y, y.recipe_id, y.dish]); rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; });
@@ -6334,7 +6339,7 @@ function fitBudget(res, keepPlans, opt) {
       let n = 0;
       for (const r of pools[k]) {
         const g = (y0 - ryOf(r.id)) * ppl; if (g <= 0 || n >= 4) break;
-        if (U.has(r.id) || (tagsOf(r).cu !== t0g.cu && c.meal !== "朝") || (+r.p || 0) < (+r0.p || 0) * .7 || (noBuy.has(c.date) && !stockOnly(r))) continue;
+        if (U.has(r.id) || (tagsOf(r).cu !== t0g.cu && c.meal !== "朝") || (+r.p || 0) < (+r0.p || 0) * .7 || (noBuy.has(c.date) && !stockOnly(r)) || !copies.every(y => slotFit(y.date, y.meal, r))) continue;
         opts.push({ copies, r, gain: g, r0 }); n++;
       }
     });
@@ -6401,7 +6406,7 @@ function costOpt(res, keepPlans, opt, toPlans, wOf) {
     const est2 = r => ingsOf(r).filter(i => !isSeasN(normName(i.name)) && !isRice(i.name) && !/^(水|湯|お湯)$/.test(normName(i.name)) && !isOptIng(i.name, String(i.amount || ""), false)).reduce((t, i) => { const m = matchStock(i.name); return t + (m && hasQty(m) && left(m.id) ? 0 : ingYen(i.name, i.amount)); }, 0) / (+r.servings || 2);
     //   付け合わせに合うよう、料理の系統（和・洋・中…）は元と同じ。揚げ物は増やさない。朝の主食は朝向きの物だけ
     const list = pools[k].slice(0, 120).filter(o => o.r.id !== r0.id && !U.has(o.r.id) && (o.t.cu === t0g.cu || c.meal === "朝") && !(o.t.how === "揚げる" && t0g.how !== "揚げる")
-      && (+o.r.kcal || 0) >= (+r0.kcal || 0) * .8 && (+o.r.p || 0) >= (+r0.p || 0) * .8 && !near.includes(kanaN(mainIngOf(o.r))) && (k !== "主食" || c.meal !== "朝" || isMorningEasy(o.r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(o.r.title))).map(o => ({ ...o, y2: est2(o.r) })).sort((a, b) => a.y2 - b.y2).slice(0, 12);
+      && (+o.r.kcal || 0) >= (+r0.kcal || 0) * .8 && (+o.r.p || 0) >= (+r0.p || 0) * .8 && !near.includes(kanaN(mainIngOf(o.r))) && copies.every(y => slotFit(y.date, y.meal, o.r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(o.r.title))).map(o => ({ ...o, y2: est2(o.r) })).sort((a, b) => a.y2 - b.y2).slice(0, 12);
     let best = null, bestC = cost; const uc0 = usedCost(meals), days0 = [...new Set(meals.map(x => x.date))], ns0 = weekNutScore(toPlans({ meals }), days0), sg0 = buyStockSig(toPlans({ meals }));
     let bestV = sg0.v - .1;
     for (const { r } of list) {
