@@ -6246,9 +6246,9 @@ function saltCut(res, toPlans) {
   const book = recipeBook().filter(r => bookOf(r) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r));
   const bad = (PP, ds) => ds.reduce((t, d) => t + nutShort(PP, [d]).short.length * 5 + microShort(d, PP).length * 2 + likeOnDay(d, PP).length * 5, 0) + wasteN(PP) * 5;
   const wasteN = PP => { try { return wasteRaw(PP.filter(p => p.date >= today()), days[days.length - 1]).length; } catch (e) { return 0; } };
-  // 買う物は、元の献立で買う物か、ふだんよく買う物だけ（ぶどう・白ワインのような物を新しく買わない）
+  // 新しく買う物（元の献立で買わない・ふだんよく買う物でもない物）は、1回の入れ替えで2つまで。少ないほど良い（塩分の減り1割分＝新しい物2つ）
   let sg0 = buyStockSig(P());
-  const buyOk = PP => { const g = buyStockSig(PP); return [...g.names].every(n => sg0.names.has(n) || COMMON_ING.test(n)) && g.idle <= sg0.idle + .5; };
+  const newBuy = PP => { const g = buyStockSig(PP); if (g.idle > sg0.idle + .5) return 9; return [...g.names].filter(n => !sg0.names.has(n) && !COMMON_ING.test(n)).length; };
   for (let g = 0; g < 40 && Date.now() - t0 < 25000; g++) {
     const PP = P(), hot = days.filter(d => saltOver(d, PP) > 0); if (!hot.length) break;
     let best = null;
@@ -6268,7 +6268,8 @@ function saltCut(res, toPlans) {
         const canDrop = !bookOf(r0) || (k === "副菜" && meals.filter(y => y.date === x.date && y.meal === x.meal && (q => q && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).length >= 2);
         const tryIt = r => { const old = rows.map(y => [y, y.recipe_id, y.dish]); let removed = null;
           if (r) rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }); else removed = rows.map(y => meals.indexOf(y)).sort((a, b) => b - a).map(i => meals.splice(i, 1)[0]);
-          const P2 = P(), gain = before - ds.reduce((t, dd) => t + saltOver(dd, P2), 0), ok = gain > (best ? best.gn : .01) && bad(P2, ds) <= bad0 && buyOk(P2);   // 似た料理の判定は重いので、塩分が良くなる時だけ見る
+          const P2 = P(); let gain = before - ds.reduce((t, dd) => t + saltOver(dd, P2), 0), ok = gain > (best ? best.gn : .01) && bad(P2, ds) <= bad0;
+          if (ok) { const nb = newBuy(P2); gain -= nb * .05; ok = nb <= 2 && gain > (best ? best.gn : .01); }   // 似た料理の判定は重いので、塩分が良くなる時だけ見る
           if (r) old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; }); else removed.reverse().forEach(y => meals.push(y));
           return ok ? gain : -1; };
         if (canDrop) { const gn = tryIt(null); if (gn > .01 && (!best || gn > best.gn)) best = { rows, r: null, gn }; }
