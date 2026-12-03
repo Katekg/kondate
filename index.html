@@ -1658,6 +1658,7 @@ function weekUse(gs) {
 // 少しだけ足りない調味料・粉物（足りない量が大さじ2（30ml・30g）以下で、使う量の2割以下）: 買わずに、これからの料理の分量を同じ割合で少しずつ減らす
 // 戻り値: { 在庫id: { f: 減らす割合, short: 足りない量, u: 単位, n: 使う料理の数 } }
 let SS_ = null;
+const WHOLE_RE = /^(卵|たまご|玉子|タマゴ|鶏卵|生卵|うずら|うずらの卵|うずら卵)$/;
 function smallShort(gs, stock) {
   stock = stock || S.stock; const key = gs.map(x => x.key + x.n).join(",");
   if (SS_ && SS_.st === stock && SS_.key === key) return SS_.v;
@@ -1666,6 +1667,8 @@ function smallShort(gs, stock) {
     // 2026-11-27: 肉・魚は、買った量が必要な量に近ければ（許容_買った量 %以内）、使う料理に均等に割り振る（多ければ少しずつ多め、少なければ少しずつ少なめ）
     const meat = !isDryOrSeas(s) && ((RAW_RE.test(normName(s.name)) && !NOT_RAW.test(normName(s.name))) || /牛乳|豆乳|ヨーグルト|生クリーム/.test(normName(s.name)));   // 2026-11-27: 牛乳などの乳製品も
     if (!res[s.id] || s.qty === OUT) return;
+    // 2026-12-03: 卵は1個ずつしか使えないので、割合で減らす・増やすことはしない（かきたま汁が卵3/4個、オムレツが3.5個になっていた）。足りなければ買い物リストへ
+    if (WHOLE_RE.test(normName(s.name))) return;
     // 2026-12-01: 枚・本・個・合で数える在庫（鶏モモ肉3枚、長ねぎ3本、米 など）も、少しだけ足りない（2割まで）なら量を減らして使い、買わない
     //   （鶏もも肉50g・わけぎ1本・米0.7合が買い物リストに出ていた）
     if (isRice(s.name) || !pqAll(s.qty).some(p => conv(p, "g") != null || conv(p, "ml") != null) || !(isDryOrSeas(s) || meat)) {
@@ -4573,7 +4576,7 @@ function drawPrep() {
   // 同じ材料は、料理や分け方（下味・a など）が違っても1行にまとめる
   // 2026-11-30: 野菜は、在庫から引く量と同じ（野菜の単位の分母で丸めた）量を出す
   const ings = new Map(); cooks.forEach(c => ingsOf(c.r).map(eachFix).forEach(i => { if (/^(水|湯|お湯|熱湯)$/.test(normName(i.name))) return;
-    const b = ingBase(c.r, i.name), k = normName(b) || b, o = ings.get(k) || { name: i.name, show: String(b).replace(/^〔[^〕]*〕\s*/, ""), st: ingState(i.name, i.amount, c.k), amts: [], per: [] }, a = withGram(i.name, (vegOf(i.name) ? scaleExact : scaleAmount)(i.amount, c.k * kOf(i.name))) + lessTag(i.name); o.amts.push(a); o.per.push({ c, amt: a }); ings.set(k, o); }));
+    const b = ingBase(c.r, i.name), k = normName(b) || b, o = ings.get(k) || { name: i.name, show: String(b).replace(/^〔[^〕]*〕\s*/, ""), st: ingState(i.name, i.amount, c.k), amts: [], per: [] }, a = withGram(i.name, (vegOf(i.name) ? scaleExact : scaleAmount)(i.amount, c.k * kOf(i.name), i.name)) + lessTag(i.name); o.amts.push(a); o.per.push({ c, amt: a }); ings.set(k, o); }));
   const list = [...ings.values()].map(i => { const s = i.st.st === "sub" ? i.st.s : matchStock(i.name, null, true), ri = s && (i.st.st !== "sub" || (i.st.sub && (i.st.sub.user || sameSub(i.st.sub)))) ? rows.findIndex(x => x.s.id === s.id) : -1; return { ...i, s, ri }; });
   // 調味料など、少しだけ使う物も在庫の量を直せるように（大さじ・小さじは ml の在庫なら引いておく）
   list.forEach(i => { if (done || !i.s || i.ri >= 0 || i.s.qty === OUT || (i.st.st === "sub" && !(i.st.sub && (i.st.sub.user || sameSub(i.st.sub))))) return; const j = rows.findIndex(x => x.s.id === i.s.id); if (j >= 0) { i.ri = j; return; } let after = i.s.qty; i.amts.forEach(a => { const ml = spoonQ(i.name, a), r = ml ? subQty(after, ml) : null; if (r) after = r === "gone" ? "" : r; }); rows.push({ s: i.s, used: [], show: i.amts, after }); i.ri = rows.length - 1; });
