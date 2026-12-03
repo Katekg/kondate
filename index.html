@@ -5810,8 +5810,8 @@ function rulePlanU(tg, keepPlans, opt) {
   // 2026-12-03: 予算に合わせて料理を安くする入れ替え（fitBudget）はやめた。栄養を先に守り、安くするのは栄養を落とさない入れ替え（costOpt）だけ
   try { const lim0 = res.lim; res = { ...nutOpt({ ...res, lim: Infinity }, keepPlans, opt, toPlans, wOf), lim: lim0 }; } catch (e) { console.warn("nutOpt", e); }
   try { const lim0 = res.lim; res = { ...ruleRepair({ ...res, lim: Infinity }, keepPlans, opt, toPlans), lim: lim0 }; } catch (e) { console.warn("ruleRepair", e); }
-  try { res = nutFill(res, toPlans); } catch (e) { console.warn("nutFill", e); }
   try { res = stockSingles(res, toPlans); } catch (e) { console.warn("stockSingles", e); }
+  try { res = nutFill(res, toPlans); } catch (e) { console.warn("nutFill", e); }
   res.over = false; res.short = []; res.note = String(res.note || "").replace(/栄養が目標に届かない日があります: [^。]*。/, "").replace(/使う材料の値段の目安は約[\d,]+円/, `使う材料の値段の目安は約${Math.round(usedCost(res.meals)).toLocaleString()}円`);
   return res;
 }
