@@ -3349,7 +3349,7 @@ function openRules() {
       "にんにく・しょうがの「かけ」、魚の「切れ・尾」、卵の「個」など、半端に分けられない物は1つ単位に切り上げる",
     ]],
     ["⚖ 許容値", [
-      `栄養（カロリー・たんぱく質）は目標の${tolNut()}%以上`,
+      `栄養（カロリー・たんぱく質と、食物繊維・カルシウム・鉄・ビタミンA・B1・B2・C）は、2人とも毎日、目標の${tolNut()}%以上。足りない日は、そのまま食べる物（牛乳・チーズ・豆腐・枝豆・ブロッコリー・みかんなど）か、夜に栄養の多い副菜を1品足す`,
       `予算は${tolBud()}%まで（どうしても無理なときだけ${BUD_MAX}%まで）`,
       `肉・魚・牛乳などは、在庫（買った量）が必要な量の±${+SET("許容_買った量") || 15}%以内なら、買い足さずに使う料理に均等に分ける`,
       "（数字は「好み・予算」で変えられます）",
@@ -3374,7 +3374,7 @@ function openRules() {
       `1か月の食費の予算は全体で ${monthBudget().toLocaleString()}円（材料・米・調味料の区切りは無い）`,
       `材料は1日約${perDayOf(today())}円が目安（朝2割・昼4割・夜4割。外食・なしの枠の分は使わない）`,
       "材料の目安は、食費の全体から米・調味料の見込み（買った記録の1か月分）を除いて出す",
-      "予算は目安。栄養（カロリー・たんぱく質が目標の90%以上）は必ず守り、その中で、なるべく安い食材・少ない種類で、買った物と在庫を使い切るように組む",
+      "予算は目安。栄養（カロリー・たんぱく質と、食物繊維・カルシウム・鉄・ビタミンが目標の90%以上）は必ず守り、その中で、なるべく安い食材・少ない種類で、買った物と在庫を使い切るように組む",
       "前の月までに予算をこえた分・余った分は、次の3か月に3分の1ずつ分けて、その月の予算から引く・足す",
     ]],
     ["🤖 献立を手で直すとき（AI・人）", [
@@ -6150,6 +6150,7 @@ function rulePlanU(tg, keepPlans, opt) {
   try { res = useUpStock(res, toPlans); } catch (e) { console.warn("useUpStock", e); }
   try { res = stockSingles(res, toPlans); } catch (e) { console.warn("stockSingles", e); }
   try { res = nutFill(res, toPlans); } catch (e) { console.warn("nutFill", e); }
+  try { res = microFill(res, toPlans); } catch (e) { console.warn("microFill", e); }
   res.over = false; res.short = []; res.note = String(res.note || "").replace(/栄養が目標に届かない日があります: [^。]*。/, "").replace(/使う材料の値段の目安は約[\d,]+円/, `使う材料の値段の目安は約${Math.round(usedCost(res.meals)).toLocaleString()}円`);
   return res;
 }
@@ -6221,6 +6222,44 @@ function nutFill(res, toPlans) {
         : [() => add(d, "朝", BANA), () => add(d, "朝", MILK, 3), () => scale(d, isRiceR, "kcal"), () => scale(d, isMain, "kcal")];
       if (!steps.some(f => f())) break; }
   });
+  return { ...res, meals, cost: Math.round(usedCost(meals)) };
+}
+// 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の90%以上にする（本人の決定「栄養重視で90%以上。バランスも」）。
+//   足りない日に、そのまま食べる物（牛乳・チーズ・豆腐・枝豆・ブロッコリー・温野菜・ミニトマト・みかん・のりなど）か、
+//   夜に本の副菜（小松菜・ほうれん草など栄養の多い物）を1品足す。足りない分が一番減る物から選ぶ。塩分とカロリーをこえすぎる物は選ばない
+const microLack = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i), tol = tolNut() / 100; let s = 0;
+  MICRO.forEach(k => { if (T[k]) s += Math.max(0, tol - n[k] / T[k]); }); return t + s + Math.max(0, n.salt / T.salt - 1.1) + Math.max(0, n.kcal / T.kcal - 1.2) * 3; }, 0);
+const microShort = (d, P) => [1, 2].flatMap(i => { const n = nut11(d, i, P), T = nutTarget(i); return MICRO.filter(k => T[k] && n[k] / T[k] * 100 < tolNut() - .5).map(k => ({ i, k, pc: Math.round(n[k] / T[k] * 100) })); });
+function microFill(res, toPlans) {
+  const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today()), Rt = rates();
+  const R = id => recipeOf(id), P = () => toPlans({ meals });
+  const SG = ["8d87b14da90d4a0e", "single0cheese001", "single0tofu00001", "single0edamame1", "single0broccol1", "single0onyasai1", "single0minitom01", "single0mikan0001", "single0natto0001", "single0nori00001", "single0soymilk01"].map(R).filter(Boolean);
+  const CAP = { "牛乳": 3, "納豆": 2 }, capOf = r => CAP[r.title] || 3, morningOnly = r => /^(牛乳|納豆|豆乳)$/.test(r.title);
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId)), T1 = nutTarget(1);
+  const sides = recipeBook().filter(r => bookOf(r) && kindOf(r) === "副菜" && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && (n => n && n.salt < 2)(recipeNut(r)))
+    .map(r => ({ r, d: (n => MICRO.reduce((t, k) => t + Math.min(1, n[k] / (T1[k] / 3)), 0))(recipeNut(r)) })).filter(o => o.d > 3.5).sort((a, b) => b.d - a.d).slice(0, 25).map(o => o.r);
+  const wkN = (d, r, PP) => { const wd = weekDays(weekStartOf(d)); return new Set(PP.filter(p => p.recipeId === r.id && wd.includes(p.date)).map(p => p.date + p.meal)).size; };
+  for (const d of days) {
+    if (Date.now() - t0 > 15000) break;
+    const sideDone = new Set();
+    for (let n = 0; n < 5; n++) {
+      let PP = P(); const base = microLack(d, PP); if (base < .02) break;
+      const like0 = likeOnDay(d, PP).length; let best = null, bs = base - .02;
+      for (const m of ["朝", "昼", "夜"]) {
+        const here = meals.filter(x => x.date === d && x.meal === m); if (!here.length || here.every(x => x.leftover)) continue;
+        const cands = [...SG.filter(r => m === "朝" || !morningOnly(r)), ...(m === "夜" && !sideDone.has(d) ? sides : [])];
+        for (const r of cands) {
+          if (here.some(x => x.recipe_id === r.id) || wkN(d, r, PP) >= (bookOf(r) ? 1 : capOf(r)) || !slotFit(d, m, r)) continue;
+          if (bookOf(r) && meals.some(x => x.recipe_id === r.id)) continue;
+          meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id });
+          const P2 = P(), s2 = microLack(d, P2), ok = s2 < bs && likeOnDay(d, P2).length <= like0; meals.pop();
+          if (ok) { bs = s2; best = { m, r }; }
+        }
+      }
+      if (!best) break;
+      meals.push({ date: d, meal: best.m, dish: best.r.title, people: 2, who: 0, leftover: false, recipe_id: best.r.id }); if (bookOf(best.r)) sideDone.add(d);
+    }
+  }
   return { ...res, meals, cost: Math.round(usedCost(meals)) };
 }
 // 2026-12-03: 入れ替えの良し悪しを「在庫が残る量・買う物の種類・買う額」で見る（本人の決定: なるべく安く・種類を少なく・在庫と買った物を使い切る）。
@@ -6846,6 +6885,9 @@ function weekCheck(ws, plans) {
     const q = P.find(x => x.id !== p.id && x.recipeId === p.recipeId && !isLo(x) && x.date < p.date && x.date >= shiftDay(p.date, -7)); if (q) add("warn", "7日以内", `${dm(p.date, p.meal)}「${p.title}」は${fmtDay(q.date)}にも作った（7日以内）`); });
   // 栄養（カロリー・たんぱく質が目標の${tolNut()}%以上）
   try { nutShort(P, live).short.forEach(x => add("ng", "栄養", `${fmtDay(x.d)}の栄養が目標より少ない（カロリー${x.pc}%・たんぱく質${x.pp}%）`)); } catch (e) {}
+  // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の90%以上
+  try { const NL = { fib: "食物繊維", ca: "カルシウム", fe: "鉄", va: "ビタミンA", b1: "ビタミンB1", b2: "ビタミンB2", vc: "ビタミンC" };
+    live.filter(d => d > t).forEach(d => { const l = microShort(d, P); if (l.length) add("ng", "栄養", `${fmtDay(d)}の${[...new Set(l.map(x => NL[x.k] + x.pc + "%"))].join("・")}が目標より少ない`); }); } catch (e) {}
   // 予算: 100%以内。どうしても無理なときだけ110%まで
   const isOff = (d, m) => { const l = P.filter(p => p.date === d && p.meal === m); return !l.length || l.every(isOut); };
   const lim = budgetFor(days, isOff), cost = Math.round(P.filter(p => p.date >= days[0] && p.date <= we && !isOut(p) && !isSik(p)).reduce((s, p) => { const r = recipeOf(p.recipeId); return s + (r ? recipeYen(r) * (+p.people || 2) : 0); }, 0));
