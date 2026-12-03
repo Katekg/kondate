@@ -4340,11 +4340,14 @@ const COUNT_U = /^(本|個|玉|株|節|丁|房)$/;
 // 量の文字 → その野菜の単位でいくつ（g しか無いときは目安の重さで割る）。わからなければ null
 function vegN(name, q, v) {
   v = v || vegOf(name); if (!v) return null; const t = String(q || "").trim(); if (!t || t === OUT) return 0;
+  // 2026-12-03: 「2/3株 ＋ 3房」のように足した量は、1つずつ数えて合わせる（前は最初の「2/3株」だけを数えていた）
+  if (/＋/.test(t)) { const xs = t.split(/\s*＋\s*/).filter(Boolean).map(x => vegN(name, x, v)); return xs.some(x => x != null) ? xs.reduce((a, x) => a + (x || 0), 0) : null; }
   const ps = pqAll(t).map(p => /^[^\d]+分$/.test(p.u) && p.u !== "合分" ? { ...p, u: p.u.slice(0, -1) } : p), same = ps.find(p => p.u === v.u); if (same) return same.n;
   // 本・株・節・玉なども「個」と同じに数える（1本 = 1個）
   // 「枚」も、葉の枚数で数える野菜（キャベツ・白菜）以外は同じに数える（食パン2枚 = 2個）
   const w = UNIT_G.find(([re]) => re.test(normName(name)));
-  const cnt = (COUNT_U.test(v.u) && ps.find(p => COUNT_U.test(p.u) || (p.u === "枚" && !/キャベツ|白菜|レタス/.test(name)))) || (v.u === "枚" && ps.find(p => COUNT_U.test(p.u))); if (cnt) return cnt.n;
+  // 2026-12-03: 「房」（ブロッコリーの小房など）は株と同じに数えない（小房3個を3株と数え、ブロッコリーを8株買う買い物リストになっていた）
+  const cnt = (COUNT_U.test(v.u) && ps.find(p => (COUNT_U.test(p.u) && (p.u !== "房" || v.u === "房")) || (p.u === "枚" && !/キャベツ|白菜|レタス/.test(name)))) || (v.u === "枚" && ps.find(p => COUNT_U.test(p.u))); if (cnt) return cnt.n;
   const per = w && (w[1][v.u] || (COUNT_U.test(v.u) ? ["個", "本", "株", "節", "玉", "丁"].map(u => w[1][u]).find(Boolean) : 0));
   const g = ps.find(p => /^(g|kg)$/.test(p.u)); if (g && per) return g.n * (g.u === "kg" ? 1000 : 1) / per;
   const o = ps.find(p => w && w[1][p.u]); if (o && per) return o.n * w[1][o.u] / per;
