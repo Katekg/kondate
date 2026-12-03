@@ -1305,7 +1305,7 @@ const shopCanon = (name, buy) => {
   if (KATSUO.includes(n)) return { name: "鰹節", buy };
   return null;
 };
-const isNegi = t => /^長ねぎ/.test(normName(t));
+const isNegi = t => /^長ねぎ/.test(normName(t)) || /^(ねぎ|ネギ|白ねぎ|白ネギ)の?(みじん切り|小口切り|斜め切り|斜め薄切り|ぶつ切り|白い部分|青い部分)/.test(normName(t));   // 2026-12-03: 「ねぎのみじん切り」も長ねぎとして買う（別に3本買っていた）
 const fmtN = (n, u) => n <= 1e-6 ? "0" : fmtUnitNum(n, u);
 const fmtQ = q => pqAll(q).map((p, i) => i ? `(${fmtN(p.n, p.u)}${p.u})` : fmtN(p.n, p.u) + p.u).join("") || q;
 // 数量の入力欄（「1」「パック」＋ 総量「約100」「g」に分けて入れる。保存は「1パック(約100g)」の形）
@@ -3351,7 +3351,7 @@ function openRules() {
     ["⚖ 許容値", [
       `栄養（カロリー・たんぱく質と、食物繊維・カルシウム・鉄・ビタミンA・B1・B2・C）は、2人とも毎日、目標の${tolNut()}%以上。足りない日は、そのまま食べる物（牛乳・チーズ・豆腐・枝豆・ブロッコリー・みかんなど）か、夜に栄養の多い副菜を1品足す`,
       `食塩は、2人とも毎日、目標（食事摂取基準の目標量）の${SALT_MAX}%以内。多い日は、塩分の多い料理を、同じ種類で塩分の少ない料理に替える`,
-      `買う物は、お店でふつうに売っている量（大根1本・玉ねぎ3個・にんじん3本・ひき肉250g・鮭2切れなど。在庫タブの「売っている単位」で変えられる）で買い、その期間に、値段で見て${USE_MIN}%以上を使い切る（粉・乾物・缶・冷凍・調味料など長くもつ物は除く）。余りそうな物は、それを使う料理の分量を増やすか、それを使う副菜・そのまま食べる物を足すか、それを使う料理に替える`,
+      `買う物は、お店でふつうに売っている量（大根1本・玉ねぎ3個・にんじん3本・ひき肉250g・鮭2切れなど。在庫タブの「売っている単位」で変えられる）で買い、献立全体（余った物は次の期間に使う）で、値段で見て${USE_MIN}%以上を使い切る（粉・乾物・缶・冷凍・調味料など長くもつ物は除く）。余りそうな物は、それを使う料理の分量を増やすか、それを使う副菜・そのまま食べる物を足すか、それを使う料理に替える`,
       `予算は${tolBud()}%まで（どうしても無理なときだけ${BUD_MAX}%まで）`,
       `肉・魚・牛乳などは、在庫（買った量）が必要な量の±${+SET("許容_買った量") || 15}%以内なら、買い足さずに使う料理に均等に分ける`,
       "（数字は「好み・予算」で変えられます）",
@@ -6313,7 +6313,7 @@ function useRate(P) {
 function packUse(res, toPlans) {
   const t0 = Date.now(), TL = 25000, meals = res.meals.map(x => ({ ...x })), Rt = rates(), P = () => toPlans({ meals });
   const days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today()); if (!days.length) return res;
-  const d0 = days[0], d1 = days[days.length - 1], per = PP => PP.filter(p => p.date >= d0 && p.date <= d1 && p.status !== "作った");
+  const d0 = days[0], per = PP => PP.filter(p => p.date > today() && p.status !== "作った");   // 余った物は次の期間に使えるので、明日からの献立全体で見る
   const score = PP => { const u = useRate(per(PP)); return { u, v: (u.W - u.U) + u.W * .03 }; };   // 余る金額＋買う額の3%
   const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < d0).map(p => p.recipeId));
   const keyOf = n => { const b = vegBase(n); return b ? b.name : kanaN(normName(n) || n); };
@@ -7016,8 +7016,8 @@ function weekCheck(ws, plans) {
     const q = P.find(x => x.id !== p.id && x.recipeId === p.recipeId && !isLo(x) && x.date < p.date && x.date >= shiftDay(p.date, -7)); if (q) add("warn", "7日以内", `${dm(p.date, p.meal)}「${p.title}」は${fmtDay(q.date)}にも作った（7日以内）`); });
   // 栄養（カロリー・たんぱく質が目標の${tolNut()}%以上）
   try { nutShort(P, live).short.forEach(x => add("ng", "栄養", `${fmtDay(x.d)}の栄養が目標より少ない（カロリー${x.pc}%・たんぱく質${x.pp}%）`)); } catch (e) {}
-  // 2026-12-03: 買う物（長くもつ物・調味料は除く）は、売っている量で買って、値段で見て${USE_MIN}%以上をこの期間に使う
-  try { const u = useRate(P.filter(p => p.date >= days[0] && p.date <= we && p.date > t && p.status !== "作った")); if (u.rate * 100 < USE_MIN - .5) add("ng", "使い切り", `買う物のうち使う量が${Math.round(u.rate * 100)}%（${USE_MIN}%以上）。余る物: ${u.left.sort((a, b) => b.w * (1 - b.f) - a.w * (1 - a.f)).slice(0, 5).map(x => `${x.name} ${x.rest}`).join("、")}`); } catch (e) {}
+  // 2026-12-03: 買う物（長くもつ物・調味料は除く）は、売っている量で買って、値段で見て${USE_MIN}%以上を使う。この週から先の献立全体で見る（余った物は次の週に使える）
+  try { const u = useRate(P.filter(p => p.date >= days[0] && p.date > t && p.status !== "作った")); if (u.rate * 100 < USE_MIN - .5) add("ng", "使い切り", `買う物のうち使う量が${Math.round(u.rate * 100)}%（${USE_MIN}%以上）。余る物: ${u.left.sort((a, b) => b.w * (1 - b.f) - a.w * (1 - a.f)).slice(0, 5).map(x => `${x.name} ${x.rest}`).join("、")}`); } catch (e) {}
   // 2026-12-03: 食塩は、2人とも目標の${SALT_MAX}%以内
   try { live.filter(d => d > t).forEach(d => { const l = saltHigh(d, P); if (l.length) add("ng", "塩分", `${fmtDay(d)}の食塩が目標の${Math.max(...l.map(x => x.pc))}%（${SALT_MAX}%まで）`); }); } catch (e) {}
   // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の90%以上
