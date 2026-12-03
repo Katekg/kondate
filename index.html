@@ -1425,7 +1425,13 @@ const CANNED_RE = /缶|水煮|ホール|カット|クリーム/, canKind = n => 
 const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && !!y && x !== y; };
 // 2026-12-01: 2文字の名前は、長い方の名前の前か後ろに付くときだけ同じと見る（「にら」が「バニラエッセンス」に当たっていた）
 const subOk = (a, b) => { const [sh, lg] = a.length <= b.length ? [a, b] : [b, a]; return sh.length >= 3 || lg.startsWith(sh) || lg.endsWith(sh); };
+// 2026-12-03: 献立を組んでいる間（同期で動くので在庫は変わらない）は、在庫の当たりを覚えておく（1回組むのに180万回呼ばれ、遅くなっていた）
+let MSC_ = null, RSC_ = null, GIC_ = null;
 function matchStock(name, stock, noSub) {
+  if (MSC_ && (!stock || stock === S.stock)) { const k = name + "\u0001" + (noSub ? 1 : 0); if (MSC_.has(k)) return MSC_.get(k); const v = matchStock0(name, null, noSub); MSC_.set(k, v); return v; }
+  return matchStock0(name, stock, noSub);
+}
+function matchStock0(name, stock, noSub) {
   stock = stock || S.stock; const n = normName(name); if (!n || n === "長ねぎ") return null;
   if (canKind(n)) stock = stock.filter(s => !canDiff(n, normName(s.name)));
   // 名前が違っても、数えかたの一覧で同じ物（トマト水煮 と カットトマト缶、とき卵 と 卵 など）は同じ在庫
@@ -1516,6 +1522,10 @@ function dashiIng(i) {
 }
 function groupItems(x) {
   if (!x.recipe) return [];
+  if (GIC_) { const k = x.recipe.id + "|" + x.n + "|" + (x.made ? 1 : 0); let v = GIC_.get(k); if (!v) { v = groupItems0(x); GIC_.set(k, v); } return v.map(i => ({ ...i })); }
+  return groupItems0(x);
+}
+function groupItems0(x) {
   // 作って在庫にある物（仕込みの漬物など）を食べる枠: 材料ではなく、その在庫を、食べる人数の分だけ使う
   if (x.made) { const o = stockOutOf(x.recipe), q = o && pqAll(o.amount)[0]; return o ? [{ name: o.name, amount: q ? `${exactNum(Math.round(q.n * x.n / (+x.recipe.servings || 2)))}${q.u}` : o.amount }] : []; }
   const k = x.n / (+x.recipe.servings || 2);
@@ -1550,13 +1560,20 @@ function reservations(groups, stock) {
   const map = {};
   dailyUse(groups).forEach(u => { const s = matchStock(u.name, stock); if (s) (map[s.id] = map[s.id] || []).push({ title: u.title, amount: u.amount }); });
   for (const x of groups) {
-    const seen = new Set();
-    for (const it of groupItems(x)) {
-      const sq = spoonQ(it.name, it.amount);   // 調味料（大さじ・小さじ）も在庫から押さえる
-      if (!sq && smallAmt(String(it.amount).trim())) continue;
-      const s = matchStock(it.name, stock); if (!s || seen.has(s.id)) continue; seen.add(s.id);
-      (map[s.id] = map[s.id] || []).push({ title: x.title, amount: sq || (partK(it.name) !== 1 ? scaleExact(it.amount, partK(it.name)) : it.amount) });
+    // 2026-12-03: 献立を組んでいる間は、料理（レシピ・人数）ごとの押さえる分を覚えておく（1回組むのに17万回呼ばれていた。結果は同じ）
+    const ck = RSC_ && (!stock || stock === S.stock) ? (x.recipe ? x.recipe.id : "") + "|" + x.n + "|" + (x.made ? 1 : 0) + "|" + x.title : null;
+    let ents = ck != null && RSC_.get(ck);
+    if (!ents) {
+      ents = []; const seen = new Set();
+      for (const it of groupItems(x)) {
+        const sq = spoonQ(it.name, it.amount);   // 調味料（大さじ・小さじ）も在庫から押さえる
+        if (!sq && smallAmt(String(it.amount).trim())) continue;
+        const s = matchStock(it.name, stock); if (!s || seen.has(s.id)) continue; seen.add(s.id);
+        ents.push([s.id, { title: x.title, amount: sq || (partK(it.name) !== 1 ? scaleExact(it.amount, partK(it.name)) : it.amount) }]);
+      }
+      if (ck != null) RSC_.set(ck, ents);
     }
+    ents.forEach(([id, o]) => (map[id] = map[id] || []).push({ ...o }));
   }
   return map;
 }
@@ -5775,6 +5792,10 @@ async function startFix(extra, picked, all, ngShop) {
 // 2026-12-01: 組んだ献立で、期限までに使い切れない在庫（豚肉など）が残るときは、その食材を「使い切りたい食材」にして組み直す（2回まで。残りが減った方を使う）
 // 2026-12-03: 組んだ献立を「決まりのチェック」（weekCheck）で確かめ、決まりに合わない所があれば、選び方を変えて1回だけ組み直し、少ない方を使う
 function rulePlanBest(tg, keepPlans, opt) {
+  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); }
+  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = null; }
+}
+function rulePlanBest0(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
   const ws = weekStartOf(tg.reduce((m, x) => x.d < m ? x.d : m, tg[0].d)), ngOf = r => { try { return weekCheck(ws, toPlans(r)).ng; } catch (e) { return 0; } };
   let best = rulePlanU(tg, keepPlans, opt), n = ngOf(best);
