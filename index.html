@@ -6544,7 +6544,7 @@ function microFill(res, toPlans) {
       if (!best) { const t1 = Date.now(); let bw = null;
         for (const x of meals.filter(y => y.date === d && !y.leftover && /^(昼|夜)$/.test(y.meal) && (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)) && !/漬|ピクルス/.test(q.title))(R(y.recipe_id)))) {
           const rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))], ds = [...new Set(rows.map(y => y.date))], old = rows.map(y => [y, y.recipe_id, y.dish]);
-          const lk = P2 => ds.reduce((t, dd) => t + microLack(dd, P2), 0), oth = P2 => ds.reduce((t, dd) => t + likeOnDay(dd, P2).length + saltHigh(dd, P2).length + nutShort(P2, [dd]).short.length, 0) + balN(P2, ds);
+          const lk = P2 => ds.reduce((t, dd) => t + microLack(dd, P2), 0), oth = P2 => ds.reduce((t, dd) => t + likeOnDay(dd, P2).length + saltHigh(dd, P2).length + nutShort(P2, [dd]).short.length, 0) + balN(P2, ds) + (() => { try { return wasteRaw(P2.filter(p => p.date >= today()), days[days.length - 1]).length; } catch (e) { return 0; } })();   // 期限切れも増やさない
           const l0 = lk(PP), o0 = oth(PP); let lim = bw ? bw.v : l0 - .03;
           for (const r of sides) { if (Date.now() - t1 > 4000) break; if (meals.some(y => y.recipe_id === r.id) || !rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y))) continue;
             rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }); const P2 = P(), v = lk(P2);
