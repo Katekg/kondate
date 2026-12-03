@@ -6296,7 +6296,7 @@ function nutOpt(res, keepPlans, opt, toPlans, wOf) {
       for (const o of pool) {
         if (U.has(o.r.id) || !(o.t.cu === mcu || o.t.cu === "和" || mcu === "和" && /^(中|韓)$/.test(o.t.cu))) continue;
         const trials = [];
-        if (sides.length) sides.forEach(sx => trials.push({ kind: "swap", sx }));
+        if (sides.length) sides.forEach(sx => { if (wishKeep(recipeOf(sx.recipe_id), o.r) && [sx, ...copiesOf(sx.recipe_id)].every(y => slotFit(y.date, y.meal, o.r))) trials.push({ kind: "swap", sx }); });
         if (!sides.length || (sides.length === 1 && kindOf(recipeOf(sides[0].recipe_id)) === "汁物")) trials.push({ kind: "add" });
         for (const tr of trials) {
           let undo;
@@ -6310,7 +6310,7 @@ function nutOpt(res, keepPlans, opt, toPlans, wOf) {
       // 主菜の入れ替え
       { const mcp = [here.find(x => x.recipe_id === main.id && !x.leftover), ...mainCopies].filter(Boolean);
         for (const o of mpool) { if (Date.now() - t0 > 15000) break;
-          if (U.has(o.r.id) || o.t.cu !== mcu || (o.t.how === "揚げる" && tagsOf(main).how !== "揚げる") || (+o.r.p || 0) < (+main.p || 0) * .8 || (noBuy.has(d) && !stockOnly(o.r))) continue;
+          if (U.has(o.r.id) || o.t.cu !== mcu || (o.t.how === "揚げる" && tagsOf(main).how !== "揚げる") || (+o.r.p || 0) < (+main.p || 0) * .8 || (noBuy.has(d) && !stockOnly(o.r)) || !wishKeep(main, o.r) || !mcp.every(y => slotFit(y.date, y.meal, o.r))) continue;   // 2026-12-03: 希望の料理・枠の種類を守る（栄養の入れ替えで焼き鮭が消えていた）
           const old = mcp.map(x => [x, x.recipe_id, x.dish]); mcp.forEach(x => { x.recipe_id = o.r.id; x.dish = o.r.title; });
           const s2 = score(ds);
           if (s2 < bestS && usedCost(meals) <= lim) { const g2 = buyStockSig(toPlans({ meals })); if (g2.cost - buy <= 200 && sigOk(sg0, g2) && wOf({ meals }).length <= w0) { best = { o, tr: { kind: "main", mcp } }; bestS = s2; } }
