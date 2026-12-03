@@ -3907,7 +3907,7 @@ function openNoBuy(items) {
   $("nbNo").onclick = closeSheet;
   $("nbGo").onclick = async () => {
     const ng = sel().map(i => normName(i.name)); if (!ng.length) return;
-    await busyPaint("売ってない物を除いて、献立を組み直しています…", "1分ほどかかります（画面は止まって見えます）");
+    await busyPaint("売ってない物を除いて、献立を組み直しています…", "20秒ほどかかります（画面は止まって見えます）");
     const v = JSON.stringify([...nbList().filter(x => !ng.includes(x.n)), ...ng.map(n => ({ n, d: today() }))]); S.settings["買えない物"] = v;
     try { await run("saveSetting", "買えない物", v); } catch (e) { busy(false); alert(e.message); return; }
     // 組み直す枠: その物を使う、まだ作っていない食事（食事ごと全部）と、その料理を食べる作り置きの食事
@@ -5792,7 +5792,7 @@ async function startWeek(wish, fixText, opts) {
   const slotTypesNew = Object.fromEntries(sl.list.filter(x => x.st !== "skip" || !S.plans.some(p => p.date === x.d && p.meal === x.m && p.status !== "作った")).map(x => [x.d + "|" + x.m, x.st]));
   // 2026-11-30: 献立はAIを使わず、決まりとタグでその場で組む（AIで考える仕組みはやめた）。fixText は「変えてほしいこと」（食材・料理の言葉を優先する）
   const meta = { mode: "week", wish: wish || "", slotTypes: slotTypesNew, removeIds, slotKeys: [...keys], outKeys: tg.filter(x => x.st === "out").map(x => x.d + "|" + x.m), clearKeys, mustUse: opts.mustUse || [], retried: true, rule: true, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: "" } };
-  await busyPaint("献立を組んでいます…", "1分ほどかかります（画面は止まって見えます）");
+  await busyPaint("献立を組んでいます…", "20秒ほどかかります（画面は止まって見えます）");
   let res; try { res = rulePlanBest(tg, keepPlans, { wish: [wish, fixText].filter(Boolean).join("、"), mustUse: opts.mustUse || [], seed: opts.seed || "", avoid: opts.avoid || [], ...(opts.cw ? { cw: opts.cw, cheap: !!opts.cheap } : {}) }); } catch (e) { busy(false); alert("献立を組めませんでした: " + e.message); return; }
   busy(false); if (!res.meals.length) { alert("組める料理が見つかりませんでした"); return; }
   S.draft = null; await applyAi(res, meta, "", "r" + Date.now());
@@ -6155,7 +6155,7 @@ async function ruleRedo(slotKeys, removeIds, meta, opt) {
     const st = st0[k] && st0[k] !== "skip" ? st0[k] : l.length && l.every(isLo) ? "lo" : m === "朝" ? "easy" : "new"; return { d, m, st }; }).filter(x => x.m !== SIKOMI);
   if (!tg.length) { alert("組み直す枠がありません"); return; }
   const keepPlans = S.plans.filter(p => !removeIds.includes(p.id));
-  await busyPaint("献立を組み直しています…", "1分ほどかかります（画面は止まって見えます）");
+  await busyPaint("献立を組み直しています…", "20秒ほどかかります（画面は止まって見えます）");
   let res; try { res = rulePlanBest(tg, keepPlans, opt || {}); } catch (e) { busy(false); alert("組み直せませんでした: " + e.message); return; }
   busy(false); if (!res.meals.length) { alert("組める料理が見つかりませんでした"); return; }
   S.draft = null; await applyAi(res, { ...meta, removeIds, slotKeys, retried: true, rule: true, ctx: { slotSel: S.slotSel, rbWish: S.rbWish || "", dealText: "" } }, "", "r" + Date.now());
