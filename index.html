@@ -1426,7 +1426,7 @@ const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && 
 // 2026-12-01: 2文字の名前は、長い方の名前の前か後ろに付くときだけ同じと見る（「にら」が「バニラエッセンス」に当たっていた）
 const subOk = (a, b) => { const [sh, lg] = a.length <= b.length ? [a, b] : [b, a]; return sh.length >= 3 || lg.startsWith(sh) || lg.endsWith(sh); };
 // 2026-12-03: 献立を組んでいる間（同期で動くので在庫は変わらない）は、在庫の当たりを覚えておく（1回組むのに180万回呼ばれ、遅くなっていた）
-let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null;
+let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null, SLC_ = null, BSC_ = null;
 function matchStock(name, stock, noSub) {
   if (MSC_ && (!stock || stock === S.stock)) { const k = name + "\u0001" + (noSub ? 1 : 0); if (MSC_.has(k)) return MSC_.get(k); const v = matchStock0(name, null, noSub); MSC_.set(k, v); return v; }
   return matchStock0(name, stock, noSub);
@@ -1594,7 +1594,13 @@ function availableQty(s, res) {
 }
 const GARNISH_RE = /パセリ|ピンクペッパー|木の芽|パクチー|香菜|ミント|ディル|チャービル|セルフィーユ|クレソン|ローズマリー|タイム|バジル|小ねぎ|万能ねぎ|青ねぎ|三つ葉|貝割れ|かいわれ|白ごま|黒ごま|いりごま|糸とうがらし|フライドオニオン|粉チーズ/;
 const isOptIng = (name, amt, seas) => /あれば|好みで|お好み|飾り|トッピング/.test(name + " " + amt) || (GARNISH_RE.test(name) && /少量|少々|適量|適宜|好み|^$/.test(amt)) || (!seas && /^(少量|少々)/.test(amt));
+// 2026-12-03: 献立を組んでいる間は、材料ごとの足りない量を覚えておく（同じ材料・同じ量・その在庫の押さえ方が同じなら結果も同じ）
 function stockLack(x, k, res, stock) {
+  if (SLC_ && (!stock || stock === S.stock)) { const s = matchStock(x.name, stock), l = s && res && res[s.id], key = x.name + "\u0001" + x.amount + "\u0001" + k + "\u0001" + (s ? s.id : "") + "\u0001" + (l ? l.map(y => y.amount).join("\u0002") : "");
+    if (SLC_.has(key)) return SLC_.get(key); const v = stockLack0(x, k, res, stock); SLC_.set(key, v); return v; }
+  return stockLack0(x, k, res, stock);
+}
+function stockLack0(x, k, res, stock) {
   const nm = normName(x.name), amt = String(scaleAmount(x.amount, k, x.name) || "").trim();
   if (!nm || /^(水|湯|お湯|熱湯)$/.test(nm) || /^(少々|適量|適宜|お好み|ひとつまみ)/.test(amt)) return null;
   const sq = spoonQ(x.name, scaleAmount(x.amount, k * partK(x.name), x.name)), s = matchStock(x.name, stock), seas = !!sq || !!isSeas(s);
@@ -5796,8 +5802,8 @@ async function startFix(extra, picked, all, ngShop) {
 // 2026-12-01: 組んだ献立で、期限までに使い切れない在庫（豚肉など）が残るときは、その食材を「使い切りたい食材」にして組み直す（2回まで。残りが減った方を使う）
 // 2026-12-03: 組んだ献立を「決まりのチェック」（weekCheck）で確かめ、決まりに合わない所があれば、選び方を変えて1回だけ組み直し、少ない方を使う
 function rulePlanBest(tg, keepPlans, opt) {
-  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); }
-  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = null; }
+  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); }
+  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = null; }
 }
 function rulePlanBest0(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
@@ -5916,6 +5922,11 @@ function nutFill(res, toPlans) {
 //   栄養や安さのための入れ替えで、キヌア・えごまの葉のような、ふだん買わない物が入り、在庫の鶏ももが使われなくなっていた
 const SIG_STAPLE = /粉|ゼラチン|イースト|押麦|プロテイン|鏡月|油$|酢$|^酒$|みりん|^米$|バニラ|顆粒|だし|にんにく|しょうが|生姜|バター|漬け$|クエン酸|クリーム$/;
 function buyStockSig(plans) {
+  // 2026-12-03: 献立を組んでいる間は、同じ献立の結果を覚えておく（入れ替えを試すたびに同じ献立を数え直していた）
+  if (BSC_) { const key = plans.map(p => p.date + "|" + p.meal + "|" + p.recipeId + "|" + p.people + "|" + (p.leftover || "") + "|" + p.status).join(";"); if (BSC_.has(key)) return BSC_.get(key); const v = buyStockSig0(plans); BSC_.set(key, v); return v; }
+  return buyStockSig0(plans);
+}
+function buyStockSig0(plans) {
   const sh = shopItems(plans).filter(i => !isRice(i.name)), names = new Set(sh.map(i => normName(i.name)));
   const cost = sh.reduce((t, i) => t + (isSeasN(normName(i.name)) ? 200 : ingYen(i.name, (i.buy || [])[0] || "")), 0);
   const res = reservations(planGroups(plans));
