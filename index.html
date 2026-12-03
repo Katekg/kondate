@@ -5760,7 +5760,7 @@ function rulePlan(tg, keepPlans, opt) {
   // 2026-12-03: 「焼き魚」「焼き鮭」「焼きさば」は、その魚の焼いた主菜（焼き・ソテー・ムニエル・グリル）だけに当てる（「さば」だとさつま揚げ、「鮭」だと炊き込みごはんも当たっていた）
   const wishHit = (w, x) => (g => g ? x.kind === "主菜" && GRILL_RE.test(x.r.title) && (g[1] === "魚" ? /^(魚)$/.test(x.pc) : wishRe(g[1]).test(kanaN(x.r.title))) : null)(/^焼き(.+)$/.exec(w)) ?? (w === "魚" ? /^(魚|魚介)$/.test(x.pc) : W_CU[w] ? x.t.cu === W_CU[w] && x.kind === "主菜" : wishRe(w).test(kanaN(x.r.title + " " + ingsOf(x.r).map(i => i.name).join(" "))));
   const wishDone = {};
-  const wishB = x => { let v = 0; wishW.forEach(w => { if ((wishDone[w] || 0) < (wishN[w] || 1) && wishHit(w, x)) v += x.kind === "主菜" || x.kind === "主食" ? 9 : 6; }); return v; };   // 2026-11-30: 3 → 6（値段の点に負けて、希望の食材が入らなかった）
+  const wishB = x => { let v = 0; wishW.forEach(w => { if ((wishDone[w] || 0) < (wishN[w] || 1) && wishHit(w, x)) v += x.kind === "主菜" || x.kind === "主食" ? 40 : 20; }); return v; };   // 2026-12-03: 9・6 → 40・20（「焼き鮭」と書いても、安い料理に負けて入らなかった。希望は本人の指定なので、書いた回数までは必ず入るようにする）   // 2026-11-30: 3 → 6（値段の点に負けて、希望の食材が入らなかった）
   const styles = new Set(), used = new Set(), stockUse = new Map(), toBuy = new Map(), dayMains = new Map(), dayPC = new Map(), dayFl = new Map(), cuCount = {}, cooked = [], meals = [];
   // 2026-11-30: 前から決まっている献立（前の週の夜・作り置きを食べる昼など）の主な食材も、似た料理を避ける判断に入れる（作り置きの豆もやしのナムルと、同じ日の夜にもやしと卵の炒めもの、になっていた）
   const regDay = (d, x) => { if (!x) return; if (x.main) dayMains.set(d, (dayMains.get(d) || []).concat(x.main)); if (x.kind === "主菜" && x.pc) dayPC.set(d, (dayPC.get(d) || []).concat(x.pc)); };
