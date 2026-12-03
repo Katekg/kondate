@@ -1428,6 +1428,8 @@ const procOf = (long, short) => { if (/^(大根|だいこん)$/.test(short) && /
 const CANNED_RE = /缶|水煮|ホール|カット|クリーム/, canKind = n => /トマト|コーン/.test(n) && !/ケチャップ|ジュース|ソース|ペースト|ピューレ|ミニ|プチ/.test(n) ? (CANNED_RE.test(n) ? "can" : "raw") : "";
 const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && !!y && x !== y; };
 // 2026-12-01: 2文字の名前は、長い方の名前の前か後ろに付くときだけ同じと見る（「にら」が「バニラエッセンス」に当たっていた）
+// 2026-12-03: ナッツやごまのバター・クリーム・ペーストは、バター・ナッツ・ごまとは別の物（「ピーナッツバター」が在庫のバターに、「ナッツ」が在庫のピーナッツクリームに当たり、ピーナッツクリームが使い切れなかった）
+const NUT_SPREAD = /(ぴーなっつ|ぴーなつ|あーもんど|かしゅーなっつ|ここなっつ|なっつ|ごま)(ばたー|くりーむ|ぺーすと)/, spreadDiff = (a, b) => NUT_SPREAD.test(a) !== NUT_SPREAD.test(b);
 const subOk = (a, b) => { const [sh, lg] = a.length <= b.length ? [a, b] : [b, a]; return sh.length >= 3 || lg.startsWith(sh) || lg.endsWith(sh); };
 // 2026-12-03: 献立を組んでいる間（同期で動くので在庫は変わらない）は、在庫の当たりを覚えておく（1回組むのに180万回呼ばれ、遅くなっていた）
 let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null, SLC_ = null, BSC_ = null, PGC_ = null, IGC_ = null, PLC_ = null;
@@ -1442,7 +1444,7 @@ function matchStock0(name, stock, noSub) {
   const vb = vegBase(name), same = vb && stock.find(s => { const b = vegBase(s.name); return b && b.name === vb.name && !/^長ねぎ/.test(normName(s.name)); });
   // 2026-11-30: ひらがな・カタカナの違い（鶏モモ肉 と 鶏もも肉、粗びきコショウ と 粗びきこしょう）は同じに見る
   const nk = kanaN(n);
-  return stock.find(s => normName(s.name) === n) || stock.find(s => kanaN(normName(s.name)) === nk) || stock.find(s => { const m = kanaN(normName(s.name)); return m.length >= 2 && nk.length >= 2 && (nk.includes(m) || m.includes(nk)) && subOk(m, nk) && !procOf(m, nk) && !procOf(nk, m); }) || same || (noSub ? null : (subOf(name, stock) || {}).s) || null;
+  return stock.find(s => normName(s.name) === n) || stock.find(s => kanaN(normName(s.name)) === nk) || stock.find(s => { const m = kanaN(normName(s.name)); return m.length >= 2 && nk.length >= 2 && (nk.includes(m) || m.includes(nk)) && subOk(m, nk) && !spreadDiff(m, nk) && !procOf(m, nk) && !procOf(nk, m); }) || same || (noSub ? null : (subOf(name, stock) || {}).s) || null;
 }
 // 在庫に無い材料の代わりになる在庫（無ければ null）: { s: 在庫, use, amount, note }
 // 2026-11-29: 自分で決めた代用（買い物リストの「代用」から）。設定「代用」に {材料名: {use: 在庫の名前, rn, ru, sn, su}}（レシピの rn ru ＝ 在庫の sn su）。代用の表より先に使う
