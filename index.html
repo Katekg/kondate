@@ -5852,7 +5852,7 @@ function rulePlan(tg, keepPlans, opt) {
   const dinner = (d, m, lo, easy, bn) => {   // bn: 次の日の昼が弁当（弁当に詰められない物は選ばない）
     // 2026-11-30: 名前がサラダ・マリネで、肉・魚・卵・豆腐などの名前が無い物（マカロニサラダ など）は主菜にしない
     const sideLike = x => /サラダ|マリネ/.test(x.r.title) && !/肉|鶏|豚|牛|チキン|鮭|サケ|ザケ|さば|サバ|あじ|いか|イカ|えび|エビ|たこ|タコ|ツナ|卵|豆腐|サーモン|ほたて|かつお|まぐろ/.test(x.r.title);
-    const key = d + m, okM = x => !x.rest && !x.sauce && !x.bread && (x.prot || (x.kind === "主食" && wishB(x) > 0)) && !sideLike(x) && !(x.kind === "主菜" && x.main && vegBase(x.main)) && !(bn && soupy(x.r)) && (x.kind === "主菜" || ((easy || wishB(x) > 0) && x.kind === "主食" && x.book && (x.prot || wishB(x) > 0) && !/^白ごはん/.test(x.r.title) && !/サラダ|マリネ|あえ|和え/.test(x.r.title))) && (!easy || x.easy || wishB(x) > 0);   // 2026-11-30: マカロニサラダなどは主役にしない
+    const key = d + m, okM = x => !x.rest && !x.sauce && !x.bread && (x.prot || (x.kind === "主食" && wishB(x) > 0)) && !sideLike(x) && !(x.kind === "主菜" && x.main && vegBase(x.main)) && !(bn && soupy(x.r)) && (x.kind === "主菜" || ((easy || wishB(x) > 0) && x.kind === "主食" && x.book && (x.prot || wishB(x) > 0) && !/^白ごはん/.test(x.r.title) && !/サラダ|マリネ|あえ|和え/.test(x.r.title))) && (!easy || x.easy);   // 2026-11-30: マカロニサラダなどは主役にしない。2026-12-03: 希望の食材でも「簡単」の枠に火を使う料理は入れない（後の決まり直しで外れ、希望が消えていた）
     // 2026-11-30: 麺は作り置き（次の日の昼）に向かない
     const keepB = x => !lo ? 0 : NOODLE_RE.test(x.r.title) ? -5 : x.keep >= 2 ? 1.5 : x.keep === 1 ? -4 : (x.t.how === "揚げる" || x.t.how === "あえる" || x.t.how === "生") ? -2 : 0;
     const shM = perPP(d, m) * .6, shS = perPP(d, m) * .3;
