@@ -1079,7 +1079,10 @@ const pad = n => String(n).padStart(2, "0");
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 // 1日の区切りは深夜3時（夜ごはんを0時すぎに作ることがあるため）
 const today = () => ymd(new Date(Date.now() - 3 * 3600e3));
-const shiftDay = (ds, n) => { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
+// 2026-12-03: 日付ずらし・名前の整え（normName・kanaN）は同じ入力なら同じ結果なので、覚えて使い回す（献立を組むときに数十万回呼ばれていた）
+const normName_M = new Map(), kanaN_M = new Map(), shiftDay_M = new Map();
+const shiftDay0 = (ds, n) => { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
+const shiftDay = (ds, n) => { if (typeof ds !== "string") return shiftDay0(ds, n); const k = ds + "|" + n; let v = shiftDay_M.get(k); if (v === undefined) { v = shiftDay0(ds, n); if (shiftDay_M.size > 50000) shiftDay_M.clear(); shiftDay_M.set(k, v); } return v; };
 const fmtDay = ds => { const d = new Date(ds + "T00:00:00"); return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）`; };
 // 0〜3時は前の日の続きなので「25:30」のように数える
 const nowHM = () => { const d = new Date(Date.now()), h = d.getHours(); return `${pad(h < 3 ? h + 24 : h)}:${pad(d.getMinutes())}`; };
@@ -1159,7 +1162,8 @@ const ING_SAME = { "顆粒コンソメ": "コンソメ顆粒", "コンソメ": "
 // 材料の頭に付いた分け方の記号（「Aしょうゆ」「【A】しょうゆ」「Ａ 酒」）
 const LEAD_TAG = /^\s*(?:[【\[［(（〈<]\s*([a-fA-Fａ-ｆＡ-Ｆ])\s*[】\]］)）〉>]|([A-FＡ-Ｆ])(?=[\s　:：・]|[^\x00-\x7F\uFF21-\uFF3A\uFF41-\uFF5A]))[\s　:：・]*/;
 // 2026-11-29: 「秋鮭切身」と「秋鮭切り身」のように、切身・切り身の書き方の違いは同じ物にする。「塩鮭の切り身」「鮭の切り身」は「塩鮭」「鮭」として探す
-const normName = t => { const b0 = String(t || "").replace(/^〔[^〕]*〕/, "").replace(LEAD_TAG, "").replace(/[（(].*?[）)]/g, "").replace(/[\s※*＊]/g, "").replace(/切身/g, "切り身").replace(/(.)の切り身$/, "$1"), b = ING_SAME[b0] || b0; return NEGI_BASE.test(b.replace(/の?(青い|青|緑の?|白い|白)部分$/, "")) ? "長ねぎ" + negiPart(t) : b; };   // 「ねぎの青い部分」も長ねぎの青い部分
+const normName0 = t => { const b0 = String(t || "").replace(/^〔[^〕]*〕/, "").replace(LEAD_TAG, "").replace(/[（(].*?[）)]/g, "").replace(/[\s※*＊]/g, "").replace(/切身/g, "切り身").replace(/(.)の切り身$/, "$1"), b = ING_SAME[b0] || b0; return NEGI_BASE.test(b.replace(/の?(青い|青|緑の?|白い|白)部分$/, "")) ? "長ねぎ" + negiPart(t) : b; };   // 「ねぎの青い部分」も長ねぎの青い部分
+const normName = t => { if (typeof t !== "string") return normName0(t); let v = normName_M.get(t); if (v === undefined) { v = normName0(t); if (normName_M.size > 50000) normName_M.clear(); normName_M.set(t, v); } return v; };
 // 代わりに使える材料: 在庫に無いとき、ここに書いた在庫で代用する（献立・買い物・在庫の押さえで使う）。amount は量の目安、note は使い方
 // 2026-11-30: 塩の書き方のゆれ
 Object.assign(ING_SAME, { "あら塩": "塩", "あらじお": "塩", "天然塩": "塩", "食塩": "塩", "塩少々": "塩" });
@@ -2662,7 +2666,8 @@ function bindTopChips(ws) {
   };
 }
 // これまでの献立を材料で探す（全期間の予定はサーバーから1回だけ読む。ひらがな・カタカナ・全角半角の違いは無視）
-const kanaN = t => String(t || "").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s/g, "");
+const kanaN0 = t => String(t || "").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s/g, "");
+const kanaN = t => { if (typeof t !== "string") return kanaN0(t); let v = kanaN_M.get(t); if (v === undefined) { v = kanaN0(t); if (kanaN_M.size > 50000) kanaN_M.clear(); kanaN_M.set(t, v); } return v; };
 async function openSearch() {
   openSheet(`<h2>🔍 これまでの献立を探す</h2>
     <input id="sq" value="${esc(S.sq || "")}" placeholder="材料名 例: キャベツ 豚肉">
