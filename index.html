@@ -1472,7 +1472,7 @@ const ingNotesOf = r => String(r && r.ingredients || "").split("\n").map(l => l.
 //   「1/2カップ」→「カップ1/2」、「大1」「小2」→「大さじ1」「小さじ2」（「小1本」のような小さい物の数は変えない）、「3切」→「3切れ」、
 //   先頭の「(M玉)」などは外す、「チューブ小さじ1」→「小さじ1（チューブ）」、「全形1/2枚」→「1/2枚」
 const AMT_CNT = "本|個|枚|玉|株|袋|パック|切れ|切|片|房|束|缶|丁|尾|匹|かけ|節|粒|さや|杯|膳";
-const amtFix = a => { let t = String(a == null ? "" : a).trim();
+const amtFix = a => { let t = String(a == null ? "" : a).trim().replace(/㎝/g, "cm").replace(/㎖/g, "ml").replace(/ℓ/g, "L").replace(/㎏/g, "kg").replace(/ｇ/g, "g");
   t = t.replace(/^[（(][^）)]{1,6}[）)]\s*(?=\d)/, "");
   t = t.replace(/^チューブ\s*(大さじ|小さじ)\s*([\d.\/と]+)/, "$1$2（チューブ）");
   t = t.replace(/^全[形型]\s*(?=\d)/, "");
@@ -2481,11 +2481,13 @@ function discardF(r, nm) {
 }
 const RN_ = new Map();
 // レシピ1人分の11項目。カロリー・たんぱく質・脂質・炭水化物と塩分は、本に書いてある値があればそれを使う（調理で変わる分も入っているので）
+// 2026-12-03: 揚げ油（「揚げ油600ml」など、たっぷりの油）は、食べる分（吸う油）を量の7%とみる（全部食べる計算で、唐揚げ1人分が2,000kcalを超えていた）
+const fryOil = (name, g) => /油|オイル/.test(name) && !/ごま油|ラー油|オイスター|辣油/.test(name) && (/揚げ/.test(name) || g >= 150);
 function recipeNut(r) {
   if (!r) return null; const key = r.id + "|" + (r.ingredients || "").length; if (RN_.has(key)) return RN_.get(key);
   const sv = +r.servings || 2, t = Object.fromEntries(NK.map(k => [k, 0])); let known = 0, all = 0;
   const bt = batchRatio(r);
-  ingsOf(r).forEach(i => { if (isWaterLike(i.name)) return; const f = bt.of(i); if (f == null) return; all++; const row = nutRowA(i.name, i.amount), g = ingG(i.name, i.amount); if (!row || g == null) return; known++; NK.forEach((k, j) => { t[k] += row[j] * g * f / 100 / sv; }); });
+  ingsOf(r).forEach(i => { if (isWaterLike(i.name)) return; const f = bt.of(i); if (f == null) return; all++; const row = nutRowA(i.name, i.amount); let g = ingG(i.name, i.amount); if (!row || g == null) return; if (fryOil(i.name, g)) g *= .07; known++; NK.forEach((k, j) => { t[k] += row[j] * g * f / 100 / sv; }); });
   ["kcal", "p", "f", "c"].forEach(k => { if (+r[k] > 0) t[k] = +r[k]; });
   const sm = String(r.memo || "").match(/塩分\s*([\d.]+)\s*g/); if (sm) t.salt = +sm[1];
   t.cover = all ? known / all : 1; RN_.set(key, t); return t;
