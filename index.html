@@ -4112,11 +4112,13 @@ function openFoodLog() {
     <p class="note" id="flSum"></p>
     <h3 style="margin-top:6px">毎月の食費（円）</h3>
     <ul class="list" id="flList">${flMonths().map(row).join("")}</ul>
+    <div id="flFc">${forecastHtml()}</div>
     <div class="spNote">${budgetNote()}</div>
     <div class="rsEd card">${rsEdHtml()}</div>
     <div class="grid2"><button class="btn" id="flSave">保存</button><button class="btn ghost" id="flNo">閉じる</button></div>`);
   const sum = () => { const t = +document.querySelector(`#sheetBody [data-b="予算_食費"]`).value || 0; $("flSum").textContent = `月${t.toLocaleString()}円（米・調味料の見込み 約${rsMonth().toLocaleString()}円を除いて、材料は1日約${Math.round((t - rsMonth()) / 30).toLocaleString()}円の目安）`; };
   sum(); document.querySelectorAll("#sheetBody input[data-b]").forEach(i => i.oninput = sum);
+  const curIn = document.querySelector(`#sheetBody .flIn[data-ym="${cur}"]`); if (curIn) curIn.oninput = () => { $("flFc").innerHTML = forecastHtml(curIn.value); };
   $("flNo").onclick = closeSheet;
   $("flSave").onclick = async () => {
     const num = v => String(v).normalize("NFKC").replace(/[^\d]/g, ""), ch = [];
@@ -5208,6 +5210,24 @@ function budgetAdj() {
   const pd = sp0 == null ? rest / dim : rest / left;
   return { sp, noSp: sp0 == null, cy, all, rest, left, rs: rs.yen, rsm, perDay: Math.round(Math.max(base * .5, Math.min(base * 1.5, pd))), month: t.slice(0, 7) };
 }
+// 2026-12-03: 献立どおりに進んだときの今月の食費の見込み（本人の希望）。
+//   ＝ 家計簿で今月これまでに使った額 ＋ これから買う物（今日から月末までの献立の買い物リスト。売っている単位で買う値段の目安）
+//   ＋ 米・調味料のこれからの見込み ＋ 献立がまだ無い日の分（材料の1日の目安 × 日数）
+function monthForecast(spIn) {
+  const t = today(), ym = t.slice(0, 7), dim = new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate(), end = `${ym}-${String(dim).padStart(2, "0")}`;
+  const sp0 = spIn != null && String(spIn).trim() !== "" ? +String(spIn).normalize("NFKC").replace(/[^\d]/g, "") || 0 : spentNow(), sp = sp0 || 0;
+  const ps = S.plans.filter(p => p.date >= t && p.date <= end && p.status !== "作った" && !isOut(p));
+  let shop = 0; try { shop = Math.round(shopItems(ps).filter(i => !isRiceSeas(i.name)).reduce((s, i) => s + (isSeasN(normName(i.name)) ? 200 : ingYen(i.name, (i.buy || [])[0] || "")), 0)); } catch (e) {}
+  const rs = Math.max(0, rsMonth() - (sp0 == null ? 0 : rsSpent().yen));
+  const last = ps.reduce((m, p) => p.date > m ? p.date : m, shiftDay(t, -1)), noPlan = Math.max(0, Math.round((new Date(end) - new Date(last)) / 864e5)), rest = noPlan * budget().perDay;
+  const total = sp + shop + rs + rest, bud = monthBudget() + carryYen();
+  return { sp, noSp: sp0 == null, shop, rs, noPlan, last, rest, total, bud, diff: bud - total, mo: +t.slice(5, 7) };
+}
+const forecastHtml = spIn => { const f = monthForecast(spIn), y = n => `約${Math.round(n).toLocaleString()}円`;
+  return `<div class="card fcBox"><b>${f.mo}月の見込み（献立どおりに進んだ場合）: ${y(f.total)}</b>
+    <p class="note" style="margin:4px 0 0">${f.diff >= 0 ? `予算 ${y(f.bud)} より ${y(f.diff)} 少ない` : `<span class="red">予算 ${y(f.bud)} より ${y(-f.diff)} 多い</span>`}</p>
+    <ul class="note" style="margin:6px 0 0;padding-left:1.2em"><li>今日までに使った額（家計簿）: ${f.noSp ? "未入力（0円で計算）" : y(f.sp)}</li><li>これから買う物（献立の買い物リスト）: ${y(f.shop)}</li><li>米・調味料のこれからの見込み: ${y(f.rs)}</li>${f.noPlan ? `<li>献立がまだ無い${f.noPlan}日分（1日 ${y(budget().perDay)} の目安）: ${y(f.rest)}</li>` : ""}</ul>
+    <details class="qhelp"><summary>？ 見込みの出し方</summary><p class="note">家計簿の今月の食費に、今日から月末までの献立で買う物（お店で売っている量で買う値段の目安）と、米・調味料のこれからの見込み、献立がまだ無い日の分を足しています。外食は入りません。家計簿の金額を入れた日より後に買った物は入らないので、買い物のあとに金額を入れ直すと正確になります。</p></details></div>`; };
 const perDayOf = d => { const a = budgetAdj(); return a && d.slice(0, 7) === a.month ? a.perDay : budget().perDay; };
 // 期間の材料費: 1日の目安を 朝2割・昼4割・夜4割 に分け、外食・なしの枠の分は数えない（isOff(d, m) が true の枠）
 const MEAL_W = { 朝: .2, 昼: .4, 夜: .4 };
