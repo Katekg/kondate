@@ -3327,6 +3327,7 @@ function openRules() {
       "レシピサイトのレシピは、家で使うためだけにシートへ取り込む（外には出さない）。写真はコピーせず、見るときにサイトから読み込む。つくりおき食堂・つくおきのカロリー・たんぱく質は、材料から食品成分表で計算した目安",
       "昼・夜は「主食＋主菜＋副菜か汁物」の組み合わせにする（丼・カレーなど主食が入る料理は主菜を兼ねる）。主菜を2品にして副菜・汁物を無くさない。在庫で作れないときは、買い物リストに副菜・汁物の材料を入れて補う。足りない食事は、献立に「副菜か汁物なし」と出る",
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる",
+      "たれ・ドレッシング・ペーストなど、調味料と薬味だけで作る物は、料理として選ばない（本で副菜・主食になっていても）",
       "在庫にある物で代われる材料は、在庫の物を使う（買わない）。買い物リストに、代わりに使える物どうしが両方あるときは、片方にまとめて買う（例: 白ごまと黒ごま、片栗粉と強力小麦粉）",
       "野菜が在庫に無いときは、在庫の近い野菜で代える（レタス→キャベツ・水菜、ほうれん草→小松菜、小松菜→ほうれん草・チンゲン菜・水菜・豆苗、白菜→キャベツ、きゅうり→大根）。生でも加熱でも使える組だけにしている",
       "朝の納豆は週2回まで、牛乳は週3回まで（1回＝その食事に2人分）",
@@ -3957,8 +3958,17 @@ const BOOK_RE = /^【本】(.+?) p\.(\d*)｜([^｜]*)｜([^｜]*)｜?/;
 const bookOf = r => { const m = String((r && r.memo) || "").match(BOOK_RE); return m ? { book: m[1], page: m[2], kind: m[3], food: m[4], note: String(r.memo).slice(m[0].length) } : null; };
 // 2026-11-28: おやつの本（種類が「おやつ」のレシピ）は「その他」にせず「おやつ」として扱う。本以外のレシピの種類は今までどおり
 const R_KINDS = ["主菜", "副菜", "主食", "汁物", "おやつ", "その他"];
+// 2026-12-03: たれ・ドレッシング・ペーストなど、調味料と薬味だけで作る物は料理ではない（「その他」）。本の種類が副菜・主食でも、献立の料理に選ばない
+//   （「うなぎのタレ」が副菜、「万能ねぎ塩だれ」が昼の主食として献立に入っていた）
+const SAUCE_T = /(たれ|タレ|ダレ|だれ|ソース|ドレッシング|ディップ|つゆ|ペースト|ポン酢|ぽん酢|ラー油|ふりかけ|ジャム|シロップ|の素)$/;
+const SAUCE_ING = /^(長?ねぎ|青ねぎ|万能ねぎ|小ねぎ|にんにく|しょうが|生姜|大葉|しそ|青じそ|みょうが|玉ねぎ|たまねぎ|パセリ|バジル|赤唐辛子|唐辛子|鷹の爪|ごま|白ごま|いりごま|すりごま|レモン|ゆず)|スープの素|顆粒|だし|コンソメ/;
+const SAUCE_C = new WeakMap();
+const isSauce = r => { if (!r) return false; if (SAUCE_C.has(r)) return SAUCE_C.get(r);
+  const t = String(r.title || "").replace(/[（(【\[].*?[)）】\]]/g, "").replace(/[！!？?。…・\s]+$/, "").trim(), l = ingsOf(r).filter(i => !/^(水|湯|お湯|ぬるま湯)$/.test(normName(i.name)));
+  const v = l.length >= 2 && SAUCE_T.test(t) && l.every(i => { const n = normName(i.name); return isSeasN(n) || isDryOrSeas({ name: i.name }) || SAUCE_ING.test(n); });
+  SAUCE_C.set(r, v); return v; };
 const kindOf = r => {
-  const b = bookOf(r); if (b && b.kind) { const k = R_KINDS.find(x => b.kind.startsWith(x)); return k || "その他"; }
+  const b = bookOf(r); if (b && b.kind) { if (isSauce(r)) return "その他"; const k = R_KINDS.find(x => b.kind.startsWith(x)); return k || "その他"; }
   const t = String(r.title || "");
   // そのまま食べる単品（納豆・豆腐・みかんなど材料1つの物）は「その他」。白ごはんは主食のまま
   if (!/ごはん|ご飯/.test(t) && ingsOf(r).filter(i => !/^(水|湯|お湯|ぬるま湯)$/.test(normName(i.name))).length === 1) return "その他";
