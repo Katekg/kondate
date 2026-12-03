@@ -3333,9 +3333,9 @@ function openRules() {
       "レシピサイトのレシピは、家で使うためだけにシートへ取り込む（外には出さない）。写真はコピーせず、見るときにサイトから読み込む。つくりおき食堂・つくおきのカロリー・たんぱく質は、材料から食品成分表で計算した目安",
       "昼・夜は「主食＋主菜＋副菜か汁物」の組み合わせにする（丼・カレーなど主食が入る料理は主菜を兼ねる）。主菜を2品にして副菜・汁物を無くさない。在庫で作れないときは、買い物リストに副菜・汁物の材料を入れて補う。足りない食事は、献立に「副菜か汁物なし」と出る",
       "新しい調味料は買わない。在庫に無い調味料（使わなくてもよい物は除く）が要る料理は選ばない",
-      "栄養・バランスの決まりを守った中で、買う物の金額が一番安くなるように組む（副菜・汁物を夜2品・昼1品まで減らす、量を1人前に戻す、同じ種類の安い料理に替える）",
+      "栄養・バランスの決まりを守った中で、買う物の金額が一番安くなるように組む（副菜・汁物を夜・昼とも1品まで減らす、量を1人前に戻す、同じ種類の安い料理に替える）",
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる。ただし1日2つまで（牛乳か豆乳で1つ、果物か乳製品でもう1つ。朝のたんぱく質のおかずの納豆・冷ややっこなどは数えない）",
-      "朝は「主食＋たんぱく質のおかず」。夜は「主食＋主菜＋副菜＋汁物か副菜をもう1品」（丼・カレーなど主食が入る料理は主菜を兼ねる）",
+      "朝は「主食＋たんぱく質のおかず」。夜は「主食＋主菜＋副菜か汁物を1品」（2026-12-04から。食費を下げるため）（丼・カレーなど主食が入る料理は主菜を兼ねる）",
       "1皿の量は、1人前の0.8〜1.2倍まで。余りそうな物は、量を増やさずに、それを使う別の料理で使い切る",
       "主菜（昼・夜）は、肉・魚・卵・大豆（豆腐など）を、週（月〜日）にそれぞれ2回以上。同じ食材（鮭・さば・鶏むね・豚など）は週2回まで（作り置きを食べる回も数える）",
       "野菜の色: 1日に、緑（小松菜・ブロッコリーなど）、赤や橙（にんじん・トマト・かぼちゃなど）、白や茶（大根・きのこ・玉ねぎ・キャベツなど）の野菜を、それぞれ1つ以上使う（薬味・飾りは数えない）",
@@ -6273,7 +6273,7 @@ function nutFill(res, toPlans) {
   const Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId));
   const sidePool = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r) && (n => n && n.salt < 2)(recipeNut(r)));
   const addSide = (d, key) => { const g0 = gap(d), b0 = balN(P(), [d]), like0 = likeOnDay(d, P()).length; let best = null;
-    for (const m of ["夜", "昼"]) { const here = meals.filter(x => x.date === d && x.meal === m); if (!here.length || here.every(x => x.leftover) || here.filter(x => (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)))(R(x.recipe_id))).length >= 3) continue;
+    for (const m of ["夜", "昼"]) { const here = meals.filter(x => x.date === d && x.meal === m); if (!here.length || here.every(x => x.leftover) || here.filter(x => (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)))(R(x.recipe_id))).length >= (m === "夜" ? PM_SIDE_N : 3)) continue;
       sidePool.filter(r => !meals.some(x => x.recipe_id === r.id) && slotFit(d, m, r) && !meatClash(d, m, r, meals)).sort((a, b) => (+b[key] || 0) - (+a[key] || 0)).slice(0, 12).forEach(r => {
         meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }); const P2 = P(), g = gap(d), v = Math.max(0, g.k) / 100 + Math.max(0, g.p) / 5;
         if (balN(P2, [d]) <= b0 && likeOnDay(d, P2).length <= like0 && v < Math.max(0, g0.k) / 100 + Math.max(0, g0.p) / 5 - .05 && (!best || v < best.v)) best = { m, r, v }; meals.pop(); }); if (best) break; }
@@ -6317,6 +6317,8 @@ const saltHigh = (d, P) => [1, 2].map(i => { const n = nut11(d, i, P), T = nutTa
 //   ⑤ 野菜の色: 1日に、緑・赤や橙・白や茶の野菜をそれぞれ1つ以上
 //   ⑥ 1食の中で、炒め物どうし・煮物どうしを重ねない（汁物は除く）。揚げ物は週2回まで
 const PORT_MIN = .8, PORT_MAX = 1.2, FRY_MAX = 2, PROT_MIN = 2, PROT_KEY_MAX = 2, PM_PROT_MAX = 2;
+// 2026-12-04: 夜の副菜・汁物は1品（本人の決定「夜の副菜を1品に」。食費を下げるため。前は2品）
+const PM_SIDE_N = 1;
 // 2026-12-03: 夜のたんぱく質のおかずは2品まで（本人の決定）。肉・魚・卵・大豆を使い、1人分のたんぱく質が6g以上の料理（主食は除く）
 const protDish = r => !!r && kindOf(r) !== "主食" && !!protOf(r) && (+r.p || 0) >= 6;
 const BAL_DRINK = /^(牛乳|豆乳)/;
@@ -6350,7 +6352,7 @@ function balDay(d, P) {
   if (am.length) { if (!am.some(x => kindOf(x.r) === "主食")) out.push("朝に主食が無い"); if (!mp) out.push("朝にたんぱく質のおかずが無い"); }
   const pm = of("夜");
   if (pm.length && !outM("夜")) { const sides = pm.filter(x => /^(副菜|汁物)$/.test(kindOf(x.r)) && !isSingleR(x.r)).length;
-    if (!pm.some(x => kindOf(x.r) === "主食")) out.push("夜に主食が無い"); if (!pm.some(x => mainLike(x.r))) out.push("夜に主菜が無い"); if (sides < 2) out.push(`夜の副菜・汁物が${sides}品（2品にする）`);
+    if (!pm.some(x => kindOf(x.r) === "主食")) out.push("夜に主食が無い"); if (!pm.some(x => mainLike(x.r))) out.push("夜に主菜が無い"); if (sides !== PM_SIDE_N) out.push(`夜の副菜・汁物が${sides}品（${PM_SIDE_N}品にする）`);
     const pd = pm.filter(x => protDish(x.r)); if (pd.length > PM_PROT_MAX) out.push(`夜のたんぱく質のおかずが${pd.length}品（${pd.map(x => x.r.title).join("・")}。${PM_PROT_MAX}品まで）`); }
   // ② 単品
   const sg = L.filter(x => isSingleR(x.r) && x !== mp), dr = sg.filter(x => BAL_DRINK.test(x.r.title)), fd = sg.filter(x => !BAL_DRINK.test(x.r.title) && BAL_FD.test(x.r.title));
@@ -6411,11 +6413,11 @@ function balPass(res, toPlans, strict) {
       // 単品を外す（朝のたんぱく質のおかずは残す）
       const mp = amProt(L); meals.filter(y => y.date === d && (q => isSingleR(q))(recipeOf(y.recipe_id)) && !(mp && y.recipe_id === mp.r.id && y.meal === "朝")).forEach(y => moves.push({ est: 1, ds: [d], apply: () => meals.splice(meals.indexOf(y), 1), undo: () => meals.push(y) }));
       // 夜の副菜・汁物が3品あるときは、1品外すのも試す
-      if (sideN(d, "夜") >= 3) meals.filter(y => y.date === d && y.meal === "夜" && !y.leftover && (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).forEach(y => moves.push({ est: .5, ds: [d], apply: () => meals.splice(meals.indexOf(y), 1), undo: () => meals.push(y) }));
+      if (sideN(d, "夜") > PM_SIDE_N) meals.filter(y => y.date === d && y.meal === "夜" && !y.leftover && (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).forEach(y => moves.push({ est: .5, ds: [d], apply: () => meals.splice(meals.indexOf(y), 1), undo: () => meals.push(y) }));
       // 朝のたんぱく質
       if (!mp && meals.some(y => y.date === d && y.meal === "朝")) MP.forEach(r => addRow(d, "朝", r, 2));
       // 夜・昼に副菜・汁物を足す（足りない色の野菜を使う物）
-      ["夜", "昼"].forEach(m => { const here = meals.filter(y => y.date === d && y.meal === m); if (!here.length || here.every(y => y.leftover) || sideN(d, m) >= 3) return;
+      ["夜", "昼"].forEach(m => { const here = meals.filter(y => y.date === d && y.meal === m); if (!here.length || here.every(y => y.leftover) || sideN(d, m) >= (m === "夜" ? PM_SIDE_N : 3)) return;
         [...cand("副菜", hasCol), ...cand("汁物", hasCol)].forEach(o => { if (slotFit(d, m, o.r) && !meatClash(d, m, o.r, meals)) addRow(d, m, o.r, 1 - o.nn); }); });
       // 副菜・汁物・主菜を替える
       meals.filter(y => y.date === d && !y.leftover && /^(昼|夜)$/.test(y.meal)).forEach(x => { const r0 = recipeOf(x.recipe_id); if (!r0 || !bookOf(r0) || /漬|ピクルス/.test(r0.title)) return; const k = kindOf(r0); if (!/^(主菜|副菜|汁物)$/.test(k)) return;
@@ -6474,7 +6476,7 @@ function cheapPass(res, toPlans, TL) {
       if (x.leftover) return;
       // 単品・副菜・汁物を外す
       const side = /^(副菜|汁物)$/.test(k) && !isSingleR(r0);
-      if (isSingleR(r0) || (side && /^(昼|夜)$/.test(x.meal) && sideN(x.date, x.meal) > (x.meal === "夜" ? 2 : 1))) { const rows = grp(x);
+      if (isSingleR(r0) || (side && /^(昼|夜)$/.test(x.meal) && sideN(x.date, x.meal) > (x.meal === "夜" ? PM_SIDE_N : 1))) { const rows = grp(x);
         moves.push({ est: yOf(r0) * ppl * rows.length, key: "d" + x.date + x.meal + x.recipe_id, ds: [...new Set(rows.map(y => y.date))], apply: () => rows.forEach(y => meals.splice(meals.indexOf(y), 1)), undo: () => rows.forEach(y => meals.push(y)) }); }
       // 安い料理に替える
       if (!bookOf(r0) || !/^(主菜|副菜|汁物)$/.test(k) || !/^(昼|夜)$/.test(x.meal) || /漬|ピクルス/.test(r0.title)) return;
@@ -6586,7 +6588,7 @@ function packUse(res, toPlans) {
         // ② 足す（そのまま食べる物は朝か夜、副菜・汁物は夜。副菜が3品より少ない食事）。最初に入れられる日だけ
         if (single || k !== "主菜") { let done = false;
           for (const d of days) { if (done) break; for (const m of single && isMorningEasy(r) ? ["朝", "夜"] : ["夜"]) {
-            const here = meals.filter(y => y.date === d && y.meal === m); if (!here.length || here.every(y => y.leftover) || here.some(y => y.recipe_id === r.id) || (!single && sideN(d, m) >= 3) || !slotFit(d, m, r) || meatClash(d, m, r, meals)) continue;
+            const here = meals.filter(y => y.date === d && y.meal === m); if (!here.length || here.every(y => y.leftover) || here.some(y => y.recipe_id === r.id) || (!single && sideN(d, m) >= (m === "夜" ? PM_SIDE_N : 3)) || !slotFit(d, m, r) || meatClash(d, m, r, meals)) continue;
             const row = { date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }; mv.push({ est: est - .3, ds: [d], apply: () => meals.push(row), undo: () => meals.splice(meals.indexOf(row), 1) }); done = true; break; } } }
         if (single) continue;
         // ③ 替える（同じ種類の料理。作り置きの分も一緒に）
