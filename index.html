@@ -6237,10 +6237,11 @@ const microShort = (d, P) => [1, 2].flatMap(i => { const n = nut11(d, i, P), T =
 //   栄養（カロリー・たんぱく質・11項目）が足りなくなる入れ替え、似た料理・枠の決まり・希望を崩す入れ替えはしない
 const SALT_MAX = 110;
 // 同じ食事で、主な食材（肉・魚・卵・豆腐など）が料理名で重なるか（鮭のグラタンと鮭のポテトサラダ、など）
-const MEAT_W = [["鮭", /鮭|サーモン|しゃけ/], ["さば", /さば|サバ|鯖/], ["鶏", /鶏|チキン|ムネ肉|むね肉|もも肉|ささみ/], ["豚", /豚|ポーク/], ["牛", /牛(?!乳)|ビーフ/], ["卵", /卵|たまご|タマゴ|エッグ|オムレツ/], ["豆腐", /豆腐|厚揚げ/], ["ツナ", /ツナ/], ["えび", /えび|エビ/], ["じゃがいも", /ポテト|じゃがいも|じゃが芋|肉じゃが/]];
+const MEAT_W = [["鮭", /鮭|サーモン|しゃけ/], ["さば", /さば|サバ|鯖/], ["鶏", /鶏|チキン|ムネ肉|むね肉|もも肉|ささみ/], ["豚", /豚|ポーク/], ["牛", /牛(?!乳)|ビーフ/], ["卵", /卵|たまご|タマゴ|エッグ|オムレツ/], ["豆腐", /豆腐|厚揚げ/], ["ツナ", /ツナ/], ["えび", /えび|エビ/], ["じゃがいも", /ポテト|じゃがいも|じゃが芋|肉じゃが/], ["かぼちゃ", /かぼちゃ|カボチャ|南瓜/]];
 const meatOf = t => new Set(MEAT_W.filter(([, re]) => re.test(t)).map(([k]) => k));
 const meatClash = (d, m, r, meals, skip) => { const a = meatOf(r.title); if (!a.size) return false; return meals.some(y => y !== skip && y.date === d && y.meal === m && y.recipe_id !== r.id && [...meatOf(y.dish || "")].some(k => a.has(k))); };
-const saltOver = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i); return t + (T.salt ? Math.max(0, n.salt / T.salt - SALT_MAX / 100 + .05) : 0); }, 0);
+// 塩分と、カロリーのとりすぎ（目標の125%こえ）を一緒に減らす（2026-12-03: カロリーが多すぎると、カルシウムなどを足せなかった）
+const saltOver = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i); return t + (T.salt ? Math.max(0, n.salt / T.salt - SALT_MAX / 100 + .05) : 0) + (T.kcal ? Math.max(0, n.kcal / T.kcal - 1.25) : 0); }, 0);
 const saltHigh = (d, P) => [1, 2].map(i => { const n = nut11(d, i, P), T = nutTarget(i); return { i, pc: T.salt ? Math.round(n.salt / T.salt * 100) : 0 }; }).filter(x => x.pc > SALT_MAX);
 function saltCut(res, toPlans) {
   const t0 = Date.now(), TL = 25000, meals = res.meals.map(x => ({ ...x })), Rt = rates(), P = () => toPlans({ meals });
@@ -6259,13 +6260,13 @@ function saltCut(res, toPlans) {
     const w0 = wasteN(PP); let best = null;
     for (const d of hot) {
       const srcs = [...new Set(meals.filter(x => x.date === d && x.meal !== "仕込み").map(srcOf).filter(Boolean))]
-        .map(x => ({ x, r: recipeOf(x.recipe_id) })).filter(o => o.r && saltOf(o.r) >= .6 && !/^白ごはん/.test(o.r.title)).sort((a, b) => saltOf(b.r) - saltOf(a.r)).slice(0, 3);
+        .map(x => ({ x, r: recipeOf(x.recipe_id) })).filter(o => o.r && (saltOf(o.r) >= .6 || (+o.r.kcal || 0) >= 200) && !/^白ごはん/.test(o.r.title)).sort((a, b) => (saltOf(b.r) + (+b.r.kcal || 0) / 150) - (saltOf(a.r) + (+a.r.kcal || 0) / 150)).slice(0, 4);
       for (const { x, r: r0 } of srcs) {
         if (Date.now() - t0 > TL) break;
         const rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))], ds = [...new Set(rows.map(y => y.date))];
         const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), s0 = saltOf(r0), before = ds.reduce((t, dd) => t + saltOver(dd, PP), 0);
         let bad0 = null;
-        const opts = (!bookOf(r0) ? [] : book.filter(r => kindOf(r) === k && !U.has(r.id) && saltOf(r) <= s0 * .7 && (+r.kcal || 0) >= (+r0.kcal || 0) * .7 && (+r.p || 0) >= (+r0.p || 0) * (k === "主菜" ? .8 : .5)
+        const opts = (!bookOf(r0) ? [] : book.filter(r => kindOf(r) === k && !U.has(r.id) && (saltOf(r) <= s0 * .7 || saltOf(r) <= s0 && (+r.kcal || 0) <= (+r0.kcal || 0) * .7) && (+r.kcal || 0) >= (+r0.kcal || 0) * .4 && (+r.p || 0) >= (+r0.p || 0) * (k === "主菜" ? .8 : .5)
           && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))))
           .concat(k !== "主食" && rows.every(y => y.meal === "朝") ? ["single0tofu00001", "single0cheese001", "single0edamame1"].map(recipeOf).filter(r => r && !U.has(r.id) && saltOf(r) <= s0 * .7 && !meals.some(y => y.date === x.date && y.recipe_id === r.id)) : [])
           .map(r => ({ r, nb: newN(r) })).filter(o => o.nb <= 2).sort((a, b) => (a.nb * .5 + saltOf(a.r)) - (b.nb * .5 + saltOf(b.r)) || ryOf(a.r.id) - ryOf(b.r.id)).slice(0, 6);
