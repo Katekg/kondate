@@ -2068,7 +2068,7 @@ function nutP(d, i, plans) {
   return t;
 }
 // 2026-11-29: 献立の人数が食べる人の分より少ない料理（鮭1切れを2人で分けるなど、人数1で2人が食べる）は、栄養もその割合だけにする（1人分のレシピの栄養をそのまま足さない）
-const eatPart = p => { const n = +(p && p.people); if (!n) return 1; const so = soloOf(p.date, p.meal), w = dishWho(p), base = so ? sh(so) : w ? sh(w) : 2, r = n / base; return r >= .95 ? 1 : r; };
+const eatPart = p => { const n = +(p && p.people); if (!n) return 1; const so = soloOf(p.date, p.meal), w = dishWho(p), base = so ? sh(so) : w ? sh(w) : 2, r = n / base; return r >= .95 && r <= 1.05 ? 1 : r; };   // 2026-12-03: 量を増やした料理（人数2より多い）は、増やした分も栄養に数える（数えていなかったので、増やしても栄養が上がらなかった）
 // 2人の盛り分け: 料理は2人の目標カロリーの比で分けて食べる。sh(i) は「平均的な1人分」に対する、その人の量の倍率
 const sh = i => { const a = target(1).kcal, b = target(2).kcal; return a > 0 && b > 0 ? 2 * target(i).kcal / (a + b) : 1; };
 const shPct = i => Math.round(sh(i) * 50);
