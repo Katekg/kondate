@@ -6320,45 +6320,49 @@ function packUse(res, toPlans) {
   const SG = ["single0tofu00001", "single0broccol1", "single0minitom01", "single0natto0001", "8d87b14da90d4a0e", "fe982ea7e424445c", "single0cabbage1", "single0kyuuri01", "single0lettuce1", "single0onyasai1", "single0edamame1", "single0cheese001"].map(recipeOf).filter(Boolean);
   const pool = recipeBook().filter(r => bookOf(r) && /^(主菜|副菜|汁物)$/.test(kindOf(r)) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r)).concat(SG);
   const keys = new Map(pool.map(r => [r.id, new Set(ingsOf(r).map(i => keyOf(i.name)))]));
+  const keysOf = r => keys.get(r.id) || new Set(ingsOf(r).map(i => keyOf(i.name)));
+  const wasteN = PP => { try { return wasteRaw(PP.filter(p => p.date >= today()), days[days.length - 1]).length; } catch (e) { return 0; } };
   const bad = (PP, ds) => ds.reduce((t, d) => t + nutShort(PP, [d]).short.length * 5 + microShort(d, PP).length * 2 + likeOnDay(d, PP).length * 5 + saltHigh(d, PP).length * 3
     + [1, 2].filter(i => { const n = nut11(d, i, PP), T = nutTarget(i); return T.kcal && n.kcal / T.kcal > 1.3; }).length * 3, 0) + wasteN(PP) * 5;
-  const wasteN = PP => { try { return wasteRaw(PP.filter(p => p.date >= today()), days[days.length - 1]).length; } catch (e) { return 0; } };
   const sideN = (d, m) => meals.filter(y => y.date === d && y.meal === m && (q => q && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).length;
-  for (let g = 0; g < 25 && Date.now() - t0 < TL; g++) {
+  for (let g = 0; g < 30 && Date.now() - t0 < TL; g++) {
     const PP = P(), s0 = score(PP); if (s0.u.rate * 100 >= USE_MIN + 3) break;
-    const los = s0.u.left.sort((a, b) => b.w * (1 - b.f) - a.w * (1 - a.f)).slice(0, 3); if (!los.length) break;
-    let best = null; const U = new Set(meals.map(y => y.recipe_id)), bad0 = {};
-    const tryMove = (apply, undo, ds) => { if (Date.now() - t0 > TL) return; apply(); const P2 = P(), s = score(P2);
-      if (s.v < (best ? best.v : s0.v - 15)) { const k = ds.join(); if (bad0[k] == null) bad0[k] = bad(PP, ds); if (bad(P2, ds) <= bad0[k]) best = { v: s.v, apply }; }
-      undo(); };
+    const have = new Set([...shopItems(per(PP)).map(i => keyOf(i.name)), ...S.stock.filter(x => hasQty(x)).map(x => keyOf(x.name))]);
+    // 新しく買う物の数（買う物にも在庫にも無い、調味料・長くもつ物でない材料）
+    const newN = r => ingsOf(r).filter(i => { const n = normName(i.name) || i.name; return !isSeasN(n) && !isRice(i.name) && !LONG_KEEP.test(n) && !have.has(keyOf(i.name)) && !isOptIng(i.name, String(i.amount || ""), false); }).length;
+    const los = s0.u.left.sort((a, b) => b.w * (1 - b.f) - a.w * (1 - a.f)).slice(0, 4); if (!los.length) break;
+    const U = new Set(meals.map(y => y.recipe_id)), moves = [];
     for (const lo of los) {
-      const key = keyOf(lo.name);
+      const key = keyOf(lo.name), mv = [];
       // ① 分量を増やす（その食材を使う料理。作る日の分だけ。元の1.6倍まで）
-      meals.filter(x => !x.leftover && x.date >= d0 && (q => q && keys.has(q.id) ? keys.get(q.id).has(key) : (q && ingsOf(q).some(i => keyOf(i.name) === key)))(recipeOf(x.recipe_id))).forEach(x => {
-        const p0 = x.p0 != null ? x.p0 : (+x.people || 2), cur = +x.people || 2; [.5, 1].forEach(st => { const nx = Math.min(p0 * 1.6, cur + st); if (nx <= cur + .05) return;
-          const ap = () => { x.p0 = p0; x.people = Math.round(nx * 10) / 10; x.more = true; }; tryMove(ap, () => { x.people = cur; if (x.p0 === p0 && cur === p0) delete x.p0; }, [x.date]); }); });
-      const cands = pool.filter(r => !U.has(r.id) || !bookOf(r)).filter(r => keys.get(r.id).has(key)).sort((a, b) => !bookOf(a) - !bookOf(b) || ryOf(a.id) - ryOf(b.id)).slice(0, 6);
-      const addDays = days.filter((d, i) => i % Math.max(1, Math.ceil(days.length / 3)) === 0);   // 足すのは3日ぶんだけ試す（速くするため）
-      for (const r of cands) {
-        if (Date.now() - t0 > TL) break;
-        const k = kindOf(r), single = !bookOf(r);
-        if (single || k !== "主菜") {
-          // ② 足す（そのまま食べる物は朝か夜、副菜・汁物は夜。副菜が3品より少ない食事）
-          for (const d of addDays) { for (const m of single && isMorningEasy(r) ? ["朝", "夜"] : ["夜"]) {
+      meals.filter(x => !x.leftover && x.date >= d0 && (q => q && keysOf(q).has(key))(recipeOf(x.recipe_id))).forEach(x => {
+        const p0 = x.p0 != null ? x.p0 : (+x.people || 2), cur = +x.people || 2; [.5, 1].forEach(st => { const nx = Math.round(Math.min(p0 * 1.6, cur + st) * 10) / 10; if (nx <= cur + .05) return; const hadP0 = x.p0 != null;
+          mv.push({ est: 1 - st / 4, ds: [x.date], apply: () => { x.p0 = p0; x.people = nx; x.more = true; }, undo: () => { x.people = cur; if (!hadP0) { delete x.p0; delete x.more; } } }); }); });
+      for (const r of pool.filter(r => (!U.has(r.id) || !bookOf(r)) && keysOf(r).has(key))) {
+        const k = kindOf(r), single = !bookOf(r), nn = newN(r); if (nn > 1) continue;
+        const est = -nn - ryOf(r.id) / 400;
+        // ② 足す（そのまま食べる物は朝か夜、副菜・汁物は夜。副菜が3品より少ない食事）。最初に入れられる日だけ
+        if (single || k !== "主菜") { let done = false;
+          for (const d of days) { if (done) break; for (const m of single && isMorningEasy(r) ? ["朝", "夜"] : ["夜"]) {
             const here = meals.filter(y => y.date === d && y.meal === m); if (!here.length || here.every(y => y.leftover) || here.some(y => y.recipe_id === r.id) || (!single && sideN(d, m) >= 3) || !slotFit(d, m, r) || meatClash(d, m, r, meals)) continue;
-            const row = { date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }; tryMove(() => meals.push(row), () => meals.splice(meals.indexOf(row), 1), [d]); } }
-        }
+            const row = { date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }; mv.push({ est: est - .3, ds: [d], apply: () => meals.push(row), undo: () => meals.splice(meals.indexOf(row), 1) }); done = true; break; } } }
         if (single) continue;
         // ③ 替える（同じ種類の料理。作り置きの分も一緒に）
         meals.filter(x => !x.leftover && x.date >= d0 && /^(昼|夜)$/.test(x.meal) && (q => q && bookOf(q) && kindOf(q) === k && !/漬|ピクルス/.test(q.title))(recipeOf(x.recipe_id))).forEach(x => {
           const r0 = recipeOf(x.recipe_id), rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))];
           if (!wishKeep(r0, r) || (k === "主菜" && ((+r.p || 0) < (+r0.p || 0) * .8 || (FISH_RE.test(r.title) && !FISH_RE.test(r0.title)) || /サラダ|マリネ|あえ|和え/.test(r.title))) || !rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y))) return;
           const old = rows.map(y => [y, y.recipe_id, y.dish]);
-          tryMove(() => rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }), () => old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; }), [...new Set(rows.map(y => y.date))]); });
+          mv.push({ est: est + (keysOf(r0).has(key) ? -1 : 0), ds: [...new Set(rows.map(y => y.date))], apply: () => rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }), undo: () => old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; }) }); });
       }
+      moves.push(...mv.sort((a, b) => b.est - a.est).slice(0, 5));   // 安く見積もって、良さそうな5つだけ本当に数える
     }
+    let best = null; const bad0 = {};
+    for (const o of moves) { if (Date.now() - t0 > TL) break;
+      o.apply(); const P2 = P(), s = score(P2);
+      if (s.v < (best ? best.v : s0.v - 15)) { const k = o.ds.join(); if (bad0[k] == null) bad0[k] = bad(PP, o.ds); if (bad(P2, o.ds) <= bad0[k]) best = { v: s.v, o }; }
+      o.undo(); }
     if (!best) break;
-    best.apply();
+    best.o.apply();
   }
   return { ...res, meals, cost: Math.round(usedCost(meals)) };
 }
