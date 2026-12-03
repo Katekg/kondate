@@ -1098,7 +1098,7 @@ const OUT = "なし";
 
 // ===== 分量の計算（今のアプリと同じ考え方） =====
 const pqU = u => u === "合分" ? "合" : u === "かけら" ? "かけ" : u;
-const pq = q => { const t = String(q || "").trim(); let m = t.match(/^(\d+)と(\d+)\/(\d+)\s*([^\d\s（(]+)/); if (m) return { n: +m[1] + m[2] / m[3], u: pqU(m[4]) }; m = t.match(/^(\d+(?:\.\d+)?)(?:\/(\d+))?\s*([^\d\s（(]+)/); return m ? { n: m[2] ? m[1] / m[2] : +m[1], u: pqU(m[3]) } : null; };
+const pq = q => { const t = String(q || "").trim(); let m = t.match(/^(\d+)と(\d+)\/(\d+)\s*([^\d\s（(＋+、・]+)/); if (m) return { n: +m[1] + m[2] / m[3], u: pqU(m[4]) }; m = t.match(/^(\d+(?:\.\d+)?)(?:\/(\d+))?\s*([^\d\s（(＋+、・]+)/); return m ? { n: m[2] ? m[1] / m[2] : +m[1], u: pqU(m[3]) } : null; };
 // 単位の換算（g・kg・合（お米）／ml・L）。換算できなければ null
 // 2026-11-29: 魚の切り身は「1切れ」と「1枚」を同じに数える
 const UNIT_F = { g: ["w", 1], kg: ["w", 1000], 合: ["w", 150], ml: ["v", 1], mL: ["v", 1], cc: ["v", 1], L: ["v", 1000], 切れ: ["f", 1], 枚: ["f", 1] };
@@ -1128,7 +1128,7 @@ const shortText = i => i.need && i.need !== buyText(i) ? i.need : "";
 const needText = i => shortText(i) || buyText(i);
 // 買い物リストに出す今の在庫（長ねぎは白い部分・青い部分の2行を合わせて出す）
 const shopStockQ = i => { if (isNegi(i.name)) { const w = S.stock.find(x => normName(x.name) === "長ねぎ白"), g = S.stock.find(x => normName(x.name) === "長ねぎ青"), q = x => x && x.qty && x.qty !== OUT ? x.qty : ""; return w || g ? (q(w) || q(g) ? `白 ${q(w) || "なし"}・青 ${q(g) || "なし"}` : "") : ""; } const s = matchStock(i.name); return s && s.qty !== OUT ? s.qty : ""; };
-const pqAll = q => { const t = String(q || "").trim().replace(/^(約|およそ)\s*/, "").replace(/^(大|中|小|特大)\s*(?=\d)/, "").replace(/^(\d+(?:\.\d+)?)\s*[〜～~]\s*(?=\d)/, "").replace(/^([\d./と]+\s*)(個|本|かけ|枚|片)分$/, "$1$2");   // 「約350g」は350g、「1〜2個」は多いほう（2個）、「1かけ分」は1かけとして数える
+const pqAll = q => { const t = amtParse(String(q || "")).trim().replace(/^(約|およそ)\s*/, "").replace(/^(大|中|小|特大)\s*(?=\d)/, "").replace(/^(\d+(?:\.\d+)?)\s*[〜～~]\s*(?=\d)/, "").replace(/^([\d./と]+\s*)(個|本|かけ|枚|片)分$/, "$1$2");   // 「約350g」は350g、「1〜2個」は多いほう（2個）、「1かけ分」は1かけとして数える
   const out = []; const a = pq(t); if (a) out.push(a); const m = t.match(/[（(]\s*([^）)]*)[）)]/); if (m) { const b = pq(m[1].replace(/^約\s*/, "")); if (b && !out.some(o => o.u === b.u)) out.push(b); } return out; };
 const FRACS = [[0, ""], [1 / 4, "1/4"], [1 / 3, "1/3"], [1 / 2, "1/2"], [2 / 3, "2/3"], [3 / 4, "3/4"], [1, ""]];
 // 個数・大さじ小さじは分数に統一（0.5個 → 1/2個）。g・ml・合などの単位はそのまま
@@ -1472,19 +1472,31 @@ const ingNotesOf = r => String(r && r.ingredients || "").split("\n").map(l => l.
 //   「1/2カップ」→「カップ1/2」、「大1」「小2」→「大さじ1」「小さじ2」（「小1本」のような小さい物の数は変えない）、「3切」→「3切れ」、
 //   先頭の「(M玉)」などは外す、「チューブ小さじ1」→「小さじ1（チューブ）」、「全形1/2枚」→「1/2枚」
 const AMT_CNT = "本|個|枚|玉|株|袋|パック|切れ|切|片|房|束|缶|丁|尾|匹|かけ|節|粒|さや|杯|膳";
-const amtFix = a => { let t = String(a == null ? "" : a).trim().replace(/㎝/g, "cm").replace(/㎖/g, "ml").replace(/ℓ/g, "L").replace(/㎏/g, "kg").replace(/ｇ/g, "g");
-  t = t.replace(/^(?:細|太|大ぶり|小ぶり|縦|横|大判|合わせて|あれば|薄切り|輪切り)\s*(?=\d|大さじ|小さじ|カップ)/, "").replace(/^(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)\s*[〜～~]\s*(?=\d)/, "").replace(/\s*(?:弱|強|程度|くらい|ぐらい|ほど|※)$/, "").replace(/^([\d.\/と]+)\s*わ$/, "$1束").replace(/センチ/g, "cm").replace(/^(大さじ|小さじ)\s*[（(]?(?:山盛り|すりきり|すり切り)[）)]?\s*/, "$1").replace(/^半分$/, "1/2個").replace(/(\d)\s*パイ$/, "$1杯").replace(/\s*[〜～~]$/, "");
-  t = t.replace(/^[（(][^）)]{1,6}[）)]\s*(?=\d)/, "");
-  t = t.replace(/^チューブ\s*(大さじ|小さじ)\s*([\d.\/と]+)/, "$1$2（チューブ）");
-  t = t.replace(/^全[形型]\s*(?=\d)/, "");
-  t = t.replace(/^(?:茶碗|ご飯茶碗|どんぶり|丼|小分け|小袋|各)\s*(?=\d|大さじ|小さじ|カップ)/, "").replace(/^全型/, "全形").replace(/^ひと(かけ|つまみ)/, "1$1").replace(/^ふた(かけ|つまみ)/, "2$1").replace(/(\d)\s*振り/, "$1ふり");
+const amtFix = a => { let t = String(a == null ? "" : a).trim().replace(/㎝/g, "cm").replace(/㎖/g, "ml").replace(/ℓ/g, "L").replace(/㎏/g, "kg").replace(/ｇ/g, "g").replace(/ｍｌ|ミリリットル/g, "ml").replace(/センチ/g, "cm");
+  t = t.replace(/^チューブ\s*(大さじ|小さじ)\s*([\d.\/と]+)/, "$1$2（チューブ）").replace(/^全型/, "全形").replace(/^ひと(かけ|つまみ)/, "1$1").replace(/^ふた(かけ|つまみ)/, "2$1").replace(/(\d)\s*振り/, "$1ふり").replace(/(\d)\s*パイ$/, "$1杯").replace(/ぶん$/, "分").replace(/^([\d.\/と]+)\s*わ$/, "$1束").replace(/^(\d+)\s*つ$/, "$1個");
   t = t.replace(/^(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)\s*カップ/, "カップ$1");
   t = t.replace(new RegExp("^大\\s*(?=(?:\\d+(?:と\\d+\\/\\d+|\\/\\d+|\\.\\d+)?)(?![\\d\\/.と]|\\s*(?:" + AMT_CNT + ")))"), "大さじ").replace(new RegExp("^小\\s*(?=(?:\\d+(?:と\\d+\\/\\d+|\\/\\d+|\\.\\d+)?)(?![\\d\\/.と]|\\s*(?:" + AMT_CNT + ")))"), "小さじ");
   t = t.replace(/^([\d.\/と]+)\s*切(?!れ)/, "$1切れ");
   return t; };
+// 2026-12-03: 計算のためだけに、量の前後の説明を外す（画面に出す量は書いたまま。「各大さじ1」「(M玉)2個」「1/2〜1本」「細1本」「チューブ5〜6cm」など）
+const AMT_N = "\\d+(?:と\\d+\\/\\d+|\\/\\d+|\\.\\d+)?";
+const amtParse_M = new Map();
+const amtParse = a => { const k = String(a == null ? "" : a); let v = amtParse_M.get(k); if (v != null) return v; v = amtParse0(k); if (amtParse_M.size > 50000) amtParse_M.clear(); amtParse_M.set(k, v); return v; };
+function amtParse0(a) { let t = amtFix(a);
+  // 「3倍濃縮 大さじ2」「ストレートタイプで1カップ」: 大さじ・小さじ・カップの前の説明を外す
+  { const m = t.match(/(大さじ|小さじ|カップ)\s*\d/); if (m && m.index > 0 && !/^\d+(?:\.\d+)?\s*(?:g|kg|ml|cc|個|本|枚)/.test(t)) t = t.slice(m.index); }
+  // チューブ5〜6cm → 6cm（チューブ）
+  t = t.replace(/^チューブ\s*(?:約)?\s*(\d+(?:\.\d+)?)(?:\s*[〜～~]\s*(\d+(?:\.\d+)?))?\s*cm/, (m, x, y) => (y || x) + "cm（チューブ）");
+  t = t.replace(/^[（(][^）)]{1,6}[）)]\s*(?=\d)/, "").replace(/^[SMLＳＭＬ]+(?:[〜～~][SMLＳＭＬ]+)?玉?\s*/, "").replace(/^(?:大|中|小)サイズ\s*/, "");
+  t = t.replace(/^(?:全形|茶碗|ご飯茶碗|どんぶり|丼|小分け|小袋|各|細|太|大ぶり|小ぶり|縦|横|大判|合わせて|あれば|薄切り|輪切り|汁ごと|かるく|軽く|ミニ|使いきり|使い切り|小さめのもの|大きめのもの|細めのもの|太めのもの|約|ストレートタイプで|ストレートタイプ|ストレート|または[^\d\s]*)\s*(?=\d|大さじ|小さじ|カップ)/, "");
+  t = t.replace(/^\d+(?:\.\d+)?\s*(?:mm|cm)\s*(?:厚さ|幅)[^\d]*?(?=\d)/, "").replace(/^小房\s*(\d+)\s*個/, "$1房");
+  t = t.replace(new RegExp("^" + AMT_N + "\\s*([^\\d\\s]{0,3}?)\\s*[〜～~、]\\s*(?=\\d)"), "").replace(/^(大さじ|小さじ)\s*[（(]?(?:山盛り|すりきり|すり切り)[）)]?\s*/, "$1");
+  t = t.replace(/\s*(?:弱|強|程度|くらい|ぐらい|ほど|前後|長さ|※)$/, "").replace(/\s*[〜～~]$/, "").replace(/^半分$/, "1/2個");
+  return amtFix(t); }
+
 // 2026-12-03: 名前と量を分ける「：」は、かっこの外の最後の物（「そうめん：乾麺100g（ゆであがり後：約300g）」を「約300g）」と読んでいた）
-const ingSep = l => { let d = 0, k = -1; for (let j = 0; j < l.length; j++) { const c = l[j]; if (c === "（" || c === "(") d++; else if ((c === "）" || c === ")") && d > 0) d--; else if (c === "：" && d === 0) k = j; } return k >= 0 ? k : l.lastIndexOf("："); };
-const ingsOf0 = r => String(r && r.ingredients || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(l => l && !/^※/.test(l)).map(l => { const i = ingSep(l); return i < 0 ? { name: l, amount: "" } : { name: l.slice(0, i), amount: toFrac(amtFix(l.slice(i + 1))) }; })
+const ingSep = l => { let d = 0, k = -1; for (let j = 0; j < l.length; j++) { const c = l[j]; if (c === "（" || c === "(") d++; else if ((c === "）" || c === ")") && d > 0) d--; else if (c === "：" && d === 0) k = j; } return k; };
+const ingsOf0 = r => String(r && r.ingredients || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(l => l && !/^※/.test(l)).map(l => { const i = ingSep(l); if (i < 0) { const m = l.match(/^([^（(：]+[（(])([^）)：]*)：([^）)]*)([）)])\s*(.+)$/); if (m) return { name: m[1] + m[2] + m[3] + m[4], amount: toFrac(amtFix(m[5].trim())) }; const j = l.lastIndexOf("："); if (j >= 0) return { name: l.slice(0, j), amount: toFrac(amtFix(l.slice(j + 1))) }; } return i < 0 ? { name: l, amount: "" } : { name: l.slice(0, i), amount: toFrac(amtFix(l.slice(i + 1))) }; })
   .flatMap(g => { const n = normName(g.name); if (!/^長ねぎ/.test(n)) return [g]; const a = String(g.amount).replace(/本分/g, "本"); return n === "長ねぎ白" ? [{ name: NEGI_W, amount: a }] : n === "長ねぎ青" ? [{ name: NEGI_G, amount: a }] : [{ name: NEGI_W, amount: a }]; });
 const ingsOf = r => { if (!IGC_) return ingsOf0(r); const k = String(r && r.ingredients || ""); let v = IGC_.get(k); if (!v) { v = ingsOf0(r); IGC_.set(k, v); } return v; };
 const stepsOf = r => String(r && r.steps || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(Boolean);
@@ -1568,7 +1580,7 @@ function groupItems0(x) {
 // 大さじ・小さじ → 「22.5ml(27g)」（在庫の単位が ml でも g でも比べられるように。重さは SPOON_G の値、無ければ水と同じ）
 const gPerMl = name => { const t = SPOON_G.find(([re]) => re.test(normName(name))); return t && !t[2] ? t[1] / 15 : 1; };
 function spoonQ(name, a) {
-  const m = String(a || "").trim().match(/^(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)/); if (!m) return "";
+  const m = amtParse(String(a || "")).trim().match(/^(大さじ|小さじ|カップ)\s*(\d+(?:と\d+\/\d+|\/\d+|\.\d+)?)/); if (!m) return "";
   const v = numOf(m[2]); if (!v) return "";
   const ml = v * (m[1] === "大さじ" ? 15 : m[1] === "カップ" ? 200 : 5), g = m[1] === "カップ" ? v * cupG(name) : ml * gPerMl(name);
   return `${exactNum(Math.round(ml * 10) / 10)}ml(${exactNum(Math.round(g * 10) / 10)}g)`;
@@ -2554,15 +2566,26 @@ const nutRowA = (name, amount) => { const n = String(name || ""), a = String(amo
 const isWaterLike = name => /^(水|湯|お湯|熱湯|氷|冷水|ぬるま湯|氷水|炭酸水|よく冷えた水|冷たい水)$/.test(normName(name)) || /ゆで汁|ゆで湯|蒸し汁|もどし汁|戻し汁|とぎ汁|湯せん用|給湯器|℃の(湯|お湯|水)/.test(String(name || ""));
 const nutRow = name => { const n = normName(name), k = kanaN(n); let t = NUT11_T.find(([re]) => re.test(n) || re.test(k)); if (!t) { const c = canonOf(n); if (c) t = NUT11_T.find(([re]) => re.test(c)); } return t ? t[1] : null; };
 // 材料1行のグラム（大さじ・小さじ・カップ、g・ml、個・本などの数）。分からなければ null。少々は0.5g
-const ingG = (name, amount) => { const a = String(amount || ""); if (/^(水|湯|お湯|熱湯|氷)$/.test(normName(name))) return 0;
-  { const go = a.match(/([\d.]+)\s*合/); if (go && isRice(name)) return +go[1] * 150; }   // 米1合＝150g
+const ingG = (name, amount) => { const raw = String(amount || ""), a = amtParse(raw); if (/^(水|湯|お湯|熱湯|氷)$/.test(normName(name))) return 0;
+  { const go = a.match(/([\d.]+)\s*合/); if (go && isRice(name)) return +go[1] * 150; }
+  // 2026-12-03: チューブ1cm＝約0.5g、ラー油1プッシュ＝約0.2g、ハーフベーコン1枚＝約8g、昆布5cm×10cm＝約5g、揚げ油（かぶる・鍋に3cm）＝500gとして吸う分を数える
+  { const t = a.match(/^(\d+(?:\.\d+)?)\s*cm/); if (t && /チューブ/.test(raw + name)) return +t[1] * .5; }
+  { const t = a.match(/(\d+(?:\.\d+)?)\s*プッシュ/); if (t) return +t[1] * .2; }
+  { const t = raw.match(/ハーフ\s*(\d+)\s*枚/); if (t && /ベーコン/.test(name)) return +t[1] * 8; }
+  { const t = a.match(/(\d+(?:\.\d+)?)\s*cm\s*[×xX]\s*(\d+(?:\.\d+)?)\s*cm/); if (t && /昆布|こんぶ|こぶ/.test(name)) return t[1] * t[2] * .1; }
+  if (/かぶる|鍋に.*(?:cm|センチ)|揚げ油/.test(raw) && /油|オイル/.test(name)) return 500;
+  { const t = raw.match(/(\d+|ひと|ふた|み)\s*(?:つかみ|握り|にぎり)/); if (t) { const n = { ひと: 1, ふた: 2, み: 3 }[t[1]] || +t[1]; return n * (/鰹節|かつお|削り節/.test(name) ? 3 : /じゃこ|しらす|昆布|こぶ|いかくん|ナッツ/.test(name) ? 5 : 30); } }   // 米1合＝150g
   const sq = spoonQ(name, a), m = sq && sq.match(/\(([\d.]+)g\)/); if (m) return +m[1];
   const g = gramsOf(name, a.replace(/分/g, "")); if (g != null) return g;
   { const k = a.match(/(\d+(?:\.\d+)?)\s*(?:cm|センチ)\s*(?:角|四方)/); if (k && /昆布|こんぶ|こぶ/.test(name)) return +k[1] * +k[1] * .1; }   // 2026-12-03: 昆布10cm角＝約10g
   { const t = a.match(/(\d+(?:\.\d+)?)\s*つまみ/); if (t) return +t[1] * .5; }
-  { const t = a.match(/(\d+(?:\.\d+)?)\s*滴/); if (t) return +t[1] * .05; }
-  if (/ひと(?:つかみ|握り|にぎり)/.test(a)) return /鰹節|かつお|削り節/.test(name) ? 3 : 30;
-  if (/少々|少量|少し|ひとつまみ|ふたつまみ|好きなだけ|好みの量|数枚|数滴/.test(a)) return .5; return null; };
+  { const t = a.match(/(\d+(?:\.\d+)?)\s*(?:滴|適|てき)/); if (t) return +t[1] * .05; }
+  if (/少々|少量|少し|ひとつまみ|ふたつまみ|好きなだけ|好みの量|数枚|数滴|数本|数粒/.test(a)) return .5;
+  if (/たっぷり|好きな量/.test(a) && /こしょう|胡椒|ペッパー|七味|一味|山椒|青のり/.test(name)) return 1;
+  if (/ティーバッグ/.test(a)) return 2;
+  // 2026-12-03: 「同量（約1カップ）」「2:1:1（合わせて大さじ1）」のように、かっこの中に量があればそれで見る
+  { const pc = raw.match(/[（(]([^（()）]*\d[^（()）]*)[）)]/); if (pc && pc[1] !== raw) { const g2 = ingG(name, pc[1]); if (g2 != null) return g2; } }
+  return null; };
 // 2026-12-02: 「〔べったら漬・つくりやすい分量〕大根：400g」のように多めに作る付け合わせは、全量ではなく、食べる分だけ数える。
 //   食べる分は「べったら漬：25g」の行（グラムか大さじ・小さじ）。割合＝食べる分のグラム÷付け合わせの材料のグラムの合計。
 //   食べる分の行は、付け合わせの材料で数えるので、行そのものは数えない（鶏そぼろ：50g が鶏肉として二重に入らないように）
@@ -4197,6 +4220,9 @@ UNIT_G.unshift([/ローリエ|月桂樹/, { 枚: .2 }], [/チーズ/, { 枚: 18,
   [/パイシート/, { 枚: 100 }], [/しらたき|白滝/, { 袋: 200, パック: 200, 玉: 200 }], [/顆粒.*だし|だしの素|ほんだし/, { 本: 4, 袋: 4 }], [/青じそ|大葉/, { 束: 10, 枚: 1 }], [/香菜|パクチー/, { 本: 5, 株: 30 }], [/アスパラ/, { 束: 100, 本: 25 }],
   [/木の芽/, { 枚: .1 }], [/干し柿/, { 個: 35 }], [/豚ロース|とんかつ用/, { 枚: 100 }], [/コーンスープ/, { 袋: 18 }], [/ミックスビーンズ/, { 袋: 100, 缶: 100 }], [/インスタントラーメン|即席めん/, { 袋: 90, 個: 90 }], [/しいたけ|椎茸/, { 枚: 15, 個: 15, 袋: 100, パック: 100 }],
   [/きくらげ|木耳/, { 枚: 1, 個: 1 }], [/氷/, { 個: 0 }], [/アジフライ/, { 尾: 60, 枚: 60 }], [/^牛肉$|牛薄切り|牛こま/, { 枚: 30 }]);
+UNIT_G.unshift([/セロリの葉/, { 枝: 5, 本: 5, 枚: 2 }], [/カルダモン|クローブ|グローブ/, { 粒: .1 }], [/ケイパー/, { 粒: .2 }], [/ピーナッツ|落花生/, { 粒: 1 }], [/えんどう豆/, { 粒: .5 }], [/キャラメル/, { 箱: 60, 粒: 5 }],
+  [/6P|６P|6Ｐ|６Ｐ|ロッピー|チーズ/, { 箱: 100, 枚: 18, 個: 18, 本: 25 }], [/菊花|菊の花/, { 輪: .5 }], [/シナモンスティック/, { 本: 2, cm: .3 }], [/うど(?!ん)|ウド(?!ン)/, { cm: 5, 本: 150 }], [/長いも|長芋|ながいも|山芋/, { cm: 25, 本: 500 }], [/れんこん|蓮根/, { 節: 240, 切れ: 10, cm: 15 }],
+  [/ランチョンミート|スパム/, { 枚: 30, 缶: 340 }], [/ベビースター/, { 袋: 25 }], [/即席春雨|春雨スープ/, { 個: 25, 袋: 25 }], [/ヨーグルト/, { 個: 80 }], [/ゆずこしょう|柚子胡椒|柚子こしょう|ゆず胡椒|わさび|ワサビ|^からし$|^(練り|ねり)(からし|がらし)$/, { cm: .5 }], [/(?:ご飯|ごはん|御飯|ライス)$/, { 杯: 150, 膳: 150, 人: 150 }], [/こんぶ/, { cm: .5, 枚: 2 }], [/干ししょうが/, { 枚: .3 }], [/パスタ|スパゲッティ/, { 本: .5 }]);
 // 大さじ・小さじ・カップに g / ml を添える（大さじ1=15ml・小さじ1=5ml・カップ1=200ml）
 // 重さは『女子栄養大学の毎日おかず』の「標準計量カップ・スプーンによる重量一覧（実測値）」: [見つけ方, 大さじ1のg, "ml"（水と同じ扱い）, カップ1のg]
 // 本の表: 水・酢・酒 15g/200g、しょうゆ・みりん・みそ 18g/230g、塩 18g/240g、あら塩 15g/180g、砂糖 9g/130g、小麦粉 9g/110g、かたくり粉 9g/130g、牛乳 15g/210g、
@@ -5605,7 +5631,7 @@ PRICE100.push([/ホットケーキミックス/, 60], [/みょうが|ミョウ�
   [/マーガリン|全粒粉/, 100], [/揚げ玉|天かす/, 100], [/ゆかり|ふりかけ/, 800], [/ミロ|ココア/, 400], [/オレオ/, 200], [/タバスコ|ケイパー/, 500]);
 // 材料の量をグラムに（分からなければ null）
 function gramsOf(name, amount) {
-  const a = String(amount || ""), nm = normName(name);
+  const a = amtParse(String(amount || "")), nm = normName(name);
   // 2026-12-02: 「100gのもの3尾」は1尾100gが3尾（100gと見ていた）。魚の尾は頭・骨・内臓を除く分（約55%）にする
   { const m = a.match(/(\d+(?:\.\d+)?)\s*gの(?:もの)?\s*(\d+(?:\.\d+)?)\s*(尾|匹|個|本|枚|切れ)/); if (m) return +m[1] * +m[2] * (/尾|匹/.test(m[3]) ? 0.55 : 1); }
   const g = a.match(/(\d+(?:\.\d+)?)\s*(kg|g|ｇ)(?![a-z])/); if (g) return +g[1] * (g[2] === "kg" ? 1000 : 1);
