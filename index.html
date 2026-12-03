@@ -6236,6 +6236,10 @@ const microShort = (d, P) => [1, 2].flatMap(i => { const n = nut11(d, i, P), T =
 //   塩分の多い料理から、同じ種類（主菜・副菜・主食など）で塩分の少ない料理に入れ替える（単品や、副菜が2品以上ある時の副菜は外すことも試す）。作り置きの分も一緒に替える。
 //   栄養（カロリー・たんぱく質・11項目）が足りなくなる入れ替え、似た料理・枠の決まり・希望を崩す入れ替えはしない
 const SALT_MAX = 110;
+// 同じ食事で、主な食材（肉・魚・卵・豆腐など）が料理名で重なるか（鮭のグラタンと鮭のポテトサラダ、など）
+const MEAT_W = [["鮭", /鮭|サーモン|しゃけ/], ["さば", /さば|サバ|鯖/], ["鶏", /鶏|チキン|ムネ肉|むね肉|もも肉|ささみ/], ["豚", /豚|ポーク/], ["牛", /牛(?!乳)|ビーフ/], ["卵", /卵|たまご|タマゴ|エッグ|オムレツ/], ["豆腐", /豆腐|厚揚げ/], ["ツナ", /ツナ/], ["えび", /えび|エビ/], ["じゃがいも", /ポテト|じゃがいも|じゃが芋|肉じゃが/]];
+const meatOf = t => new Set(MEAT_W.filter(([, re]) => re.test(t)).map(([k]) => k));
+const meatClash = (d, m, r, meals, skip) => { const a = meatOf(r.title); if (!a.size) return false; return meals.some(y => y !== skip && y.date === d && y.meal === m && y.recipe_id !== r.id && [...meatOf(y.dish || "")].some(k => a.has(k))); };
 const saltOver = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i); return t + (T.salt ? Math.max(0, n.salt / T.salt - SALT_MAX / 100 + .05) : 0); }, 0);
 const saltHigh = (d, P) => [1, 2].map(i => { const n = nut11(d, i, P), T = nutTarget(i); return { i, pc: T.salt ? Math.round(n.salt / T.salt * 100) : 0 }; }).filter(x => x.pc > SALT_MAX);
 function saltCut(res, toPlans) {
@@ -6262,7 +6266,7 @@ function saltCut(res, toPlans) {
         const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), s0 = saltOf(r0), before = ds.reduce((t, dd) => t + saltOver(dd, PP), 0);
         let bad0 = null;
         const opts = (!bookOf(r0) ? [] : book.filter(r => kindOf(r) === k && !U.has(r.id) && saltOf(r) <= s0 * .7 && (+r.kcal || 0) >= (+r0.kcal || 0) * .7 && (+r.p || 0) >= (+r0.p || 0) * (k === "主菜" ? .8 : .5)
-          && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))))
+          && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))))
           .concat(k !== "主食" && rows.every(y => y.meal === "朝") ? ["single0tofu00001", "single0cheese001", "single0edamame1"].map(recipeOf).filter(r => r && !U.has(r.id) && saltOf(r) <= s0 * .7 && !meals.some(y => y.date === x.date && y.recipe_id === r.id)) : [])
           .map(r => ({ r, nb: newN(r) })).filter(o => o.nb <= 2).sort((a, b) => (a.nb * .5 + saltOf(a.r)) - (b.nb * .5 + saltOf(b.r)) || ryOf(a.r.id) - ryOf(b.r.id)).slice(0, 6);
         if (!bookOf(r0) || (k === "副菜" && meals.filter(y => y.date === x.date && y.meal === x.meal && (q => q && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).length >= 2)) opts.unshift({ r: null, nb: 0 });   // 単品・2品目の副菜は外すことも試す
@@ -6304,7 +6308,7 @@ function microFill(res, toPlans) {
         for (const r of cands) {
           if (/^(牛乳|豆乳)$/.test(r.title) && meals.some(x => x.date === d && /^(牛乳|豆乳)$/.test(x.dish))) continue;   // 飲み物は1日1つ
           if (meals.some(x => x.date === d && x.recipe_id === r.id) || wkN(d, r, PP) >= (bookOf(r) ? 1 : capOf(r)) || !slotFit(d, m, r)) continue;
-          if (bookOf(r) && meals.some(x => x.recipe_id === r.id)) continue;
+          if (bookOf(r) && (meals.some(x => x.recipe_id === r.id) || meatClash(d, m, r, meals))) continue;
           meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id });
           const P2 = P(), s2 = microLack(d, P2), ok = s2 < bs && likeOnDay(d, P2).length <= like0; meals.pop();
           if (ok) { bs = s2; best = { m, r }; }
