@@ -6249,6 +6249,7 @@ function microFill(res, toPlans) {
         const here = meals.filter(x => x.date === d && x.meal === m); if (!here.length || here.every(x => x.leftover)) continue;
         const cands = [...SG.filter(r => m === "朝" || !morningOnly(r)), ...(m === "夜" && !sideDone.has(d) ? sides : [])];
         for (const r of cands) {
+          if (/^(牛乳|豆乳)$/.test(r.title) && meals.some(x => x.date === d && /^(牛乳|豆乳)$/.test(x.dish))) continue;   // 飲み物は1日1つ
           if (meals.some(x => x.date === d && x.recipe_id === r.id) || wkN(d, r, PP) >= (bookOf(r) ? 1 : capOf(r)) || !slotFit(d, m, r)) continue;
           if (bookOf(r) && meals.some(x => x.recipe_id === r.id)) continue;
           meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id });
