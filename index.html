@@ -1562,7 +1562,8 @@ const spoonBuy = (name, sq) => { const liq = SPOON_G.some(t => t[2] === "ml" && 
 const smallAmt = a => !a || /^(少々|適量|適宜|ひとつまみ|お好み)|^(大さじ|小さじ)/.test(a);
 // いつもの飲み物（設定「いつもの飲み物」: [{who:人の番号, meal:"朝", name, amount, kcal, p, f, c}]）
 // 献立とは別に、毎日その食事で飲む物。栄養はその人に足し、在庫からも毎日の分を押さえる
-const dailyItems = () => { try { return JSON.parse(SET("いつもの飲み物") || "[]") || []; } catch (e) { return []; } };
+const dailyItems0 = () => { try { return JSON.parse(SET("いつもの飲み物") || "[]") || []; } catch (e) { return []; } };
+const dailyItems = () => PLC_ ? (PLC_.di || (PLC_.di = dailyItems0())) : dailyItems0();
 const dailyOn = (d, it, plans) => { const so = soloOf(d, it.meal); if (so && it.who && so !== it.who) return false; const l = (plans || S.plans).filter(p => p.date === d); return l.length > 0 && !l.filter(p => p.meal === it.meal).some(isOut) && !(l.length && l.every(isOut)); };
 function dailyUse(groups) {
   const out = [], days = [...new Set(groups.map(x => x.date))];
@@ -3645,7 +3646,8 @@ function unitOf(name) {
 const packOf = name => { const v = unitOf(name); return v.pack > 0 ? { u: v.u, n: v.pack } : null; };
 // 2026-12-01: 買い物リストの量を増やして在庫に入れた物は、その量（ツナ缶なら3缶）を「お店で売っている量」として覚える（設定「買う単位の記録」に {名前: {n, u}}）。
 //   次から、その量で買い物リストに出し、その週のうちに半分以上は使えるように献立を組む
-const buyLearnMap = () => { try { return JSON.parse(SET("買う単位の記録") || "{}") || {}; } catch (e) { return {}; } };
+const buyLearnMap0 = () => { try { return JSON.parse(SET("買う単位の記録") || "{}") || {}; } catch (e) { return {}; } };
+const buyLearnMap = () => PLC_ ? (PLC_.bl || (PLC_.bl = buyLearnMap0())) : buyLearnMap0();
 const learnedPack = name => { const m = buyLearnMap(), e = m[kanaN(normName(name))]; return e && +e.n > 0 && e.u ? { u: e.u, n: +e.n } : null; };
 function unitSetHtml(v) {
   v = v || { u: "g", d: 1, pack: 0 };
@@ -4059,9 +4061,12 @@ const VEG_LIST = [["大根", /^(?!.*(切り?干|切干|大根の?葉)).*大根/,
   ["卵", /^(卵|たまご|玉子|鶏卵|全卵|ゆで卵|とき卵|溶き卵|卵黄|卵白)/, "個", 1, 0, true], ["小ねぎ", /^(小ねぎ|小ネギ|万能ねぎ|万能ネギ|青ねぎ|細ねぎ|あさつき)/, "本", 1, 0],
   ["バナナ", /バナナ/, "本", 1, 0, true], ["ツナ缶", /ツナ/, "個", 1, 0, true], ["トマト缶", /トマト缶|カットトマト|トマト水煮|ホールトマト/, "個", 1, 0, true]];
 const VEG_DEF = VEG_LIST.map(x => [x[1], x[2], x[3]]);
-const vegMap = () => { try { return JSON.parse(SET("野菜の単位") || "{}") || {}; } catch (e) { return {}; } };
+// 2026-12-03: 献立を組んでいる間は、設定を読み直さない（買い物の見積もりのたびに読んでいた）
+const vegMap0 = () => { try { return JSON.parse(SET("野菜の単位") || "{}") || {}; } catch (e) { return {}; } };
+const vegMap = () => PLC_ ? (PLC_.vm || (PLC_.vm = vegMap0())) : vegMap0();
 // 2026-11-30: カタカナで書いた野菜（ホウレンソウ・シメジ など）も、ひらがなに直して見る
-const vegBase = n => { const n2 = normName(n), n3 = kanaN(n2), L = VEG_LIST.find(x => x[1].test(n) || x[1].test(n2) || x[1].test(n3)); return L ? { name: L[0], u: L[2], d: L[3], pack: L[4] || 0, whole: !!L[5] } : null; };
+const vegBase = n => { if (PLC_ && typeof n === "string") { const M = PLC_.vb || (PLC_.vb = new Map()); if (M.has(n)) return M.get(n); const v = vegBase0(n); M.set(n, v); return v; } return vegBase0(n); };
+const vegBase0 = n => { const n2 = normName(n), n3 = kanaN(n2), L = VEG_LIST.find(x => x[1].test(n) || x[1].test(n2) || x[1].test(n3)); return L ? { name: L[0], u: L[2], d: L[3], pack: L[4] || 0, whole: !!L[5] } : null; };
 function vegOf(name) {
   const n = String(name || "").trim(); if (!n || isRice(n)) return null;
   const m = vegMap(), b = vegBase(n), hit = m[n] || m[normName(n)] || (b && m[b.name]);
