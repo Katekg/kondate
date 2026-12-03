@@ -2557,7 +2557,6 @@ function drawMenu() {
     ${dd.length ? `<section class="card jobbn stack"><div><b>📝 献立の案があります（まだ決めていません）</b><small>${+dd[0].slice(5, 7)}/${+dd[0].slice(8)}〜${+dd[dd.length - 1].slice(5, 7)}/${+dd[dd.length - 1].slice(8)} の案</small></div><button class="chip" id="dfShow">見る</button></section>` : ""}
     ${lsGet("buyChk") ? `<section class="card jobbn stack"><div><b>🧾 買った物の確認がまだです</b><small>量の直し・合計金額の入力</small></div><button class="chip" id="bcOpen">開く</button></section>` : ""}
     ${(l => l.length ? `<section class="card jobbn stack"><div><b>📕 本のレシピではない料理</b><small>${esc(uniqPlans(l).map(p => `${+p.date.slice(5, 7)}/${+p.date.slice(8)}${MEAL_LABEL[p.meal]}「${p.title}」`).join("・"))}</small></div><button class="chip" id="nbOpen" data-d="${l[0].date}" data-m="${l[0].meal === SIKOMI ? "夜" : l[0].meal}">開く</button></section>` : "")(notBookPlans())}
-    ${we >= today() && !future ? (c => c.list.length ? `<section class="card jobbn stack"><div><b>📋 決まりに合わない所 ${c.ng ? `${c.ng}件` : ""}${c.list.length - c.ng ? `${c.ng ? "・" : ""}注意 ${c.list.length - c.ng}件` : ""}</b><small>${esc(c.list.slice(0, 2).map(x => x.msg).join("・"))}${c.list.length > 2 ? " ほか" : ""}</small></div><button class="chip" id="wcOpen">見る</button></section>` : "")(weekCheckC(ws)) : ""}
     ${future ? planCardHtml(ws) : ""}
     <section class="card daycard">
       <button type="button" class="pmq" id="pmQ" aria-label="左の印の見かた">？</button>
@@ -2573,7 +2572,6 @@ function drawMenu() {
 </section>`;
   bindHead();
   if ($("bcOpen")) $("bcOpen").onclick = openBuyCheck;
-  if ($("wcOpen")) $("wcOpen").onclick = () => openWeekCheck(ws);
   if ($("nbOpen")) $("nbOpen").onclick = e => { S.day = e.currentTarget.dataset.d; openSlot(S.day, e.currentTarget.dataset.m); };
   $("kcal").onclick = () => openNutri(S.day);
   $("app").querySelectorAll(".mcard").forEach(b => b.onclick = () => openSlot(S.day, b.dataset.m));
@@ -3082,7 +3080,7 @@ function openRules() {
       "在庫にある物で代われる材料は、在庫の物を使う（買わない）。買い物リストに、代わりに使える物どうしが両方あるときは、片方にまとめて買う（例: 白ごまと黒ごま、片栗粉と強力小麦粉）",
       "野菜が在庫に無いときは、在庫の近い野菜で代える（レタス→キャベツ・水菜、ほうれん草→小松菜、小松菜→ほうれん草・チンゲン菜・水菜・豆苗、白菜→キャベツ、きゅうり→大根）。生でも加熱でも使える組だけにしている",
       "朝の納豆は週2回まで、牛乳は週3回まで（1回＝その食事に2人分）",
-      `予算は、その週に使う量の材料費で見る（在庫の物も使う分は入れる。買って余る分は入れない）。予算をこえたら、こえなくなるまで安い料理に入れ替える。どうしても無理なときだけ${BUD_MAX}%まで（こえたら献立タブの「決まりに合わない所」に出す）`,
+      `予算は、その週に使う量の材料費で見る（在庫の物も使う分は入れる。買って余る分は入れない）。予算は目安で、栄養を先に守る。その中で、なるべく安い料理・材料を選ぶ`,
       "在庫に残り続けている物（使う予定のないトマト缶など）や、半分以上余る物は、それを使う料理を選んで組み直す",
       "買う物も、買う量（1パック・1缶など）の半分以上をその週に使えるように選ぶ。玉ねぎ・じゃがいも・にんじんなど長くもつ物は、翌週に回してよい",
       "生のトマト・コーンと、缶詰め（トマト缶・コーン缶）は別の物として数える",
@@ -3122,21 +3120,21 @@ function openRules() {
       "卵焼き器が要るレシピは、セパレートパンの片側で作る",
     ]],
     ["💴 お金", [
-      `1か月の予算: 材料 ${(+SET("予算_材料") || 0).toLocaleString()}円・米 ${(+SET("予算_米") || 0).toLocaleString()}円・調味料 ${(+SET("予算_調味料") || 0).toLocaleString()}円`,
+      `1か月の食費の予算は全体で ${monthBudget().toLocaleString()}円（材料・米・調味料の区切りは無い）`,
       `材料は1日約${perDayOf(today())}円が目安（朝2割・昼4割・夜4割。外食・なしの枠の分は使わない）`,
-      "米・調味料の買い物は、食費とは別の予算。入力した今月の食費から自動で引いて考える（「今月使った食費」の下の一覧で直せる）",
+      "材料の目安は、食費の全体から米・調味料の見込み（買った記録の1か月分）を除いて出す",
+      "予算は目安。栄養（カロリー・たんぱく質が目標の90%以上）は必ず守り、その中で、なるべく安い食材・少ない種類で、買った物と在庫を使い切るように組む",
       "前の月までに予算をこえた分・余った分は、次の3か月に3分の1ずつ分けて、その月の予算から引く・足す",
     ]],
     ["🤖 献立を手で直すとき（AI・人）", [
       "献立は、アプリで組む（献立タブの「🗓 変更」・「この週の献立を作る」）。アプリは組んだあと「決まりのチェック」で確かめ、合わない所があれば選び方を変えて組み直す",
-      "AI（Claude など）に献立を直してもらうときも、このルール画面の決まりを全部守る。直したら、献立タブの「📋 決まりのチェック」（weekCheck）が0件になるまで直してから報告する。予算など、どうしても守れない物は、数字と理由を先に伝える",
+      "AI（Claude など）に献立を直してもらうときも、このルール画面の決まりを全部守る。直したら、アプリの中の確かめ（コードの weekCheck。画面には出さない）が0件になるまで直してから報告する。警告を出して済ませない",
       "料理を外す・入れ替えるときは、その料理で使う予定だった在庫（肉・魚・豆腐・葉物など）を、ほかの料理で使い切る",
       "決まりを足したり変えたりしたら、このルール画面と「決まりのチェック」の両方を直す",
     ]],
   ];
-  openSheet(`<h2>📜 ルール</h2><p class="note">アプリが献立を作るときに守っている決まりです。</p><button class="btn ghost wide" id="rlCheck">📋 今週の献立を決まりでチェック</button>${R.map(([h, l]) => `<h3 class="exh">${h}</h3><ul class="rules">${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}<button class="btn wide" id="rlClose">閉じる</button>`);
+  openSheet(`<h2>📜 ルール</h2><p class="note">アプリが献立を作るときに守っている決まりです。</p>${R.map(([h, l]) => `<h3 class="exh">${h}</h3><ul class="rules">${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}<button class="btn wide" id="rlClose">閉じる</button>`);
   $("rlClose").onclick = () => closeSheet();
-  $("rlCheck").onclick = () => openWeekCheck(weekStartOf(today()));
 }
 // 2026-11-27: 在庫の調味料・粉物・乾物が、本のレシピで使えるか（代用も含む）。
 // none: どのレシピでも使えない物（残る食材で黄色く囲う）。small: 量が少なすぎて、使うどのレシピにも足りない物（期限内に買い足して使い切る）
@@ -3685,8 +3683,8 @@ const eqRecHtml = () => { const l = eqRecs(); if (!l.length) return ""; return `
   ${l.map(r => `<section class="card eqrec"><div class="secthead"><b>${esc(r.name)}</b><small>${esc(r.price)}</small></div><small>${esc(r.why)}</small><small class="note">レシピ帳で作れるようになる料理: ${r.rs.length}品（${esc([...new Set(r.rs.map(x => x.title))].slice(0, 3).join("・"))}${r.rs.length > 3 ? "など" : ""}）</small><div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-rec-own="${esc(r.name)}">持っている</button><button class="chip" data-rec-hide="${esc(r.name)}">外す</button></div></section>`).join("")}</details>`; };
 function drawTools() {
   const eq = S.equipment || [];
-  const bt = (+SET("予算_材料") || 0) + (+SET("予算_米") || 0) + (+SET("予算_調味料") || 0);
-  $("app").innerHTML = `<button class="card toolcard" id="pref"><span class="tkind">好み・予算</span><b>好み・決まりごと・予算</b><small>1か月 約${bt.toLocaleString()}円（材料 ${(+SET("予算_材料") || 0).toLocaleString()}・米 ${(+SET("予算_米") || 0).toLocaleString()}・調味料 ${(+SET("予算_調味料") || 0).toLocaleString()}）</small><small>${esc(String(SET("好き")).slice(0, 40))}…</small></button>
+  const bt = monthBudget();
+  $("app").innerHTML = `<button class="card toolcard" id="pref"><span class="tkind">好み・予算</span><b>好み・決まりごと・予算</b><small>1か月の食費 約${bt.toLocaleString()}円（米・調味料も含む）</small><small>${esc(String(SET("好き")).slice(0, 40))}…</small></button>
     <h2>器具</h2><p class="note">調理モードの段取りと、レシピの手順を確かめるときに使います。</p>
     ${eqRecHtml()}
     ${eq.map(e => `<button class="card toolcard" data-id="${esc(e.id)}"><span class="tkind">${esc(e.kind || "その他")}</span><b>${esc(e.name)}</b>${e.model ? `<small>${esc(e.model)}</small>` : ""}${String(e.unverified).toUpperCase() === "TRUE" ? `<small class="red">仕様未確認</small>` : ""}${e.rule ? `<small>決まりごと: ${esc(e.rule)}</small>` : ""}</button>`).join("") || `<section class="card"><p class="note">まだ登録がありません</p></section>`}
@@ -3834,14 +3832,14 @@ function openFoodLog() {
   openSheet(`<h2>💴 食費の記録・予算</h2>
     <p class="note">家計簿の毎月の食費（材料・米・調味料をあわせた金額）を入れます。予算をこえた月があれば、その分を<b>次の3か月に3分の1ずつ</b>分けて予算を下げ、余った月があれば上げて、平均で予算に収まるように献立を組みます。</p>
     <h3 style="margin-top:6px">1か月の予算（円）</h3>
-    <div class="grid3">${BUDGET.map(([k, l]) => `<label>${esc(l)}<input data-b="${k}" type="number" inputmode="numeric" value="${esc(SET(k))}"></label>`).join("")}</div>
+    <div>${BUDGET.map(([k, l]) => `<label>${esc(l)}<input data-b="${k}" type="number" inputmode="numeric" value="${esc(SET(k))}"></label>`).join("")}</div>
     <p class="note" id="flSum"></p>
     <h3 style="margin-top:6px">毎月の食費（円）</h3>
     <ul class="list" id="flList">${flMonths().map(row).join("")}</ul>
     <div class="spNote">${budgetNote()}</div>
     <div class="rsEd card">${rsEdHtml()}</div>
     <div class="grid2"><button class="btn" id="flSave">保存</button><button class="btn ghost" id="flNo">閉じる</button></div>`);
-  const sum = () => { const v = BUDGET.map(([k]) => +document.querySelector(`#sheetBody [data-b="${k}"]`).value || 0), t = v.reduce((a, b) => a + b, 0); $("flSum").textContent = `合計 月${t.toLocaleString()}円（材料は1日約${Math.round(v[0] / 30).toLocaleString()}円の目安で献立を組みます）`; };
+  const sum = () => { const t = +document.querySelector(`#sheetBody [data-b="予算_食費"]`).value || 0; $("flSum").textContent = `月${t.toLocaleString()}円（米・調味料の見込み 約${rsMonth().toLocaleString()}円を除いて、材料は1日約${Math.round((t - rsMonth()) / 30).toLocaleString()}円の目安）`; };
   sum(); document.querySelectorAll("#sheetBody input[data-b]").forEach(i => i.oninput = sum);
   $("flNo").onclick = closeSheet;
   $("flSave").onclick = async () => {
@@ -3884,7 +3882,8 @@ function openNoBuy(items) {
 }
 // 好み・予算: 設定タブに書き、AIに頼むたびに読み込む
 const PREF = [["世帯", "暮らし方・献立の決まり", "例: 平日は節約メニュー。魚は週1回くらい"], ["好き", "好きな味・料理", ""], ["苦手", "苦手・アレルギー", ""], ["決まりごと", "調理の決まりごと（器具など）", ""], ["調味料メモ", "手元の調味料の説明", ""], ["記念日", "記念日・家のイベント（1行に1つ。その日はちなんだ料理にします）", "例: 03-15 結婚記念日"]];
-const BUDGET = [["予算_材料", "材料"], ["予算_米", "米"], ["予算_調味料", "調味料・油"]];
+// 2026-12-03: 予算は「1か月の食費の全体」1つだけ（材料・米・調味料の区切りをやめた。本人の希望で月30,000円）
+const BUDGET = [["予算_食費", "1か月の食費（米・調味料も含む全体）"]];
 const T_KEYS = [["目標1", "人1"], ["目標2", "人2"]];
 function openPref() {
   const tg = k => String(SET(k)).split("/");
@@ -4845,7 +4844,8 @@ JSONだけで答える: {"colors":{"レシピid":"#RRGGBB"},"prep":{"mixes":[{"i
 
 // ===== AI 提案 =====
 const SET = k => S.settings[k] || "";
-const budget = () => { const food = +SET("予算_材料") || 23000; return { food, perDay: Math.round(food / 30) }; };
+// 材料の1日の目安 = （1か月の食費の全体 − 米・調味料の見込み）÷ 30
+const budget = () => { const food = monthBudget() - rsMonth(); return { food, perDay: Math.round(food / 30) }; };
 // 今月使った食費: 設定「今月の食費」に「2026年11月 12000」の形で保存する（月が変わったら使わない）
 const ymKey = () => { const t = today(); return `${+t.slice(0, 4)}年${+t.slice(5, 7)}月`; };
 const spentNow = () => { const m = String(SET("今月の食費")).match(/^(\d+年\d+月)\s+(\d+)/); return m && m[1] === ymKey() ? +m[2] : null; };
@@ -4893,7 +4893,9 @@ document.addEventListener("click", e => { const t = e.target.closest && e.target
 // 2026-12-01: 食費の記録（在庫タブの「食費の記録・予算」）。設定「食費の記録」に {"2026-10": 25000, …} の形で、今月より前の月の家計簿の食費を残す（今月は「今月の食費」）
 const FL_START = "2026-10";
 const foodLog = () => { try { const v = JSON.parse(SET("食費の記録") || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
-const monthBudget = () => BUDGET.reduce((t, [k]) => t + (+SET(k) || 0), 0) || 23000;
+const monthBudget = () => +SET("予算_食費") || 30000;
+// 米・調味料の1か月の見込み: 買った記録（60日分）の半分。記録が無いときは5,500円
+const rsMonth = () => { const old = shiftDay(today(), -60), L = rsLog().filter(x => x.d >= old); return L.length ? Math.round(L.reduce((t, x) => t + (+x.est || 0), 0) / 2) : 5500; };
 const flMonths = () => { const out = [], cur = today().slice(0, 7); let [y, m] = FL_START.split("-").map(Number); for (let i = 0; i < 120; i++) { const k = `${y}-${String(m).padStart(2, "0")}`; if (k > cur) break; out.push(k); if (++m > 12) { m = 1; y++; } } return out; };
 // 先月までの繰り越し: 記録した月ごとの（1か月の予算の合計 − 使った食費）の合計。＋なら余り、−ならこえた分
 // 2026-12-03: 月ごとの（予算 − 使った食費）は、次の3か月に3分の1ずつ割り振る（10・11月にこえた約9,100円を12月だけで取り戻そうとして、1日の目安が約400円まで下がっていた）
@@ -4901,19 +4903,19 @@ const CARRY_N = 3;
 const carryYen = () => { const L = foodLog(), cur = today().slice(0, 7), B = monthBudget(), ms = flMonths(), ci = ms.indexOf(cur); return Math.round(ms.filter((k, i) => k < cur && ci - i <= CARRY_N && L[k] != null && L[k] !== "").reduce((t, k) => t + (B - (+L[k] || 0)) / CARRY_N, 0)); };
 function budgetAdj() {
   const sp0 = spentNow(), cy = carryYen(); if (sp0 == null && !cy) return null;
-  // 米・調味料の買った記録があれば、その分を食費から引いて、材料費だけを材料の予算と比べる。記録が無いときは、食費を米・調味料込みの予算の合計と比べる
-  const sp = sp0 || 0, rs = sp0 == null ? { yen: 0 } : rsSpent(), food = +SET("予算_材料") || 23000, all = rs.yen ? food : food + (+SET("予算_米") || 0) + (+SET("予算_調味料") || 0);
-  const t = today(), dim = new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate(), left = dim - +t.slice(8) + 1, rest = all + cy - (sp - rs.yen);
-  // 今月の食費をまだ入れていない時は、繰り越しの分だけ増減する（日数では割らない）
-  const r = Math.max(0.5, Math.min(1.5, sp0 == null ? rest / all : rest / all / (left / dim)));
-  return { sp, noSp: sp0 == null, cy, all, rest, left, rs: rs.yen, perDay: Math.round(budget().perDay * r), month: t.slice(0, 7) };
+  // 食費は全体（材料・米・調味料）で1つの予算。今月の残り − これから買う米・調味料の見込み を、残りの日数で割って材料の1日の目安にする
+  const sp = sp0 || 0, rs = sp0 == null ? { yen: 0 } : rsSpent(), all = monthBudget(), rsm = rsMonth();
+  const t = today(), dim = new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate(), left = dim - +t.slice(8) + 1;
+  const rest = all + cy - sp - Math.max(0, rsm - rs.yen), base = budget().perDay;
+  const pd = sp0 == null ? rest / dim : rest / left;
+  return { sp, noSp: sp0 == null, cy, all, rest, left, rs: rs.yen, rsm, perDay: Math.round(Math.max(base * .5, Math.min(base * 1.5, pd))), month: t.slice(0, 7) };
 }
 const perDayOf = d => { const a = budgetAdj(); return a && d.slice(0, 7) === a.month ? a.perDay : budget().perDay; };
 // 期間の材料費: 1日の目安を 朝2割・昼4割・夜4割 に分け、外食・なしの枠の分は数えない（isOff(d, m) が true の枠）
 const MEAL_W = { 朝: .2, 昼: .4, 夜: .4 };
 const dayShare = (d, isOff) => Math.max(0, 1 - Object.keys(MEAL_W).reduce((s, m) => s + (isOff(d, m) ? MEAL_W[m] : soloOf(d, m) ? MEAL_W[m] / 2 : 0), 0));
 const budgetFor = (days, isOff) => Math.round(days.reduce((s, d) => s + perDayOf(d) * (isOff ? dayShare(d, isOff) : 1), 0));
-const budgetNote = () => { const a = budgetAdj(); if (!a) return ""; return `<p class="note">${a.cy ? `前の月までの${a.cy > 0 ? "余り" : "こえた分"}を3か月に分けて、今月は約${Math.abs(a.cy).toLocaleString()}円を予算に${a.cy > 0 ? "足して" : "引いて"}考えます。` : ""}${a.noSp ? "" : a.rs ? `米・調味料の約${a.rs.toLocaleString()}円を自動で引いて、これらを除いて考えます（下の一覧で直せます）。` : ""}${a.noSp ? `今月の予算 約${a.rest.toLocaleString()}円（今月の食費を入れると、その残りで考えます）` : a.rest >= 0 ? `今月の${a.rs ? "材料の" : ""}予算の残り 約${a.rest.toLocaleString()}円・あと${a.left}日` : `今月の${a.rs ? "材料の" : ""}予算を約${(-a.rest).toLocaleString()}円こえています`} → 材料費の目安 1日 約${a.perDay.toLocaleString()}円（ふだんは約${budget().perDay.toLocaleString()}円）</p>`; };
+const budgetNote = () => { const a = budgetAdj(); if (!a) return ""; return `<p class="note">${a.cy ? `前の月までの${a.cy > 0 ? "余り" : "こえた分"}を3か月に分けて、今月は約${Math.abs(a.cy).toLocaleString()}円を予算に${a.cy > 0 ? "足して" : "引いて"}考えます。` : ""}${a.noSp ? `今月の食費 約${(a.all + a.cy).toLocaleString()}円のうち、米・調味料の見込み 約${a.rsm.toLocaleString()}円を除いた分で考えます` : a.rest >= 0 ? `今月の残り（米・調味料のこれからの見込みを除く）約${a.rest.toLocaleString()}円・あと${a.left}日` : `今月の食費を約${(-a.rest).toLocaleString()}円こえています`} → 材料費の目安 1日 約${a.perDay.toLocaleString()}円（ふだんは約${budget().perDay.toLocaleString()}円）。献立は栄養を先に守り、その中でなるべく安く組みます</p>`; };
 // 今月の食費の入力欄（週の献立を作るとき・作り直すとき・案を考え直すとき）。id を変えて使う
 const spentHtml = id => `<label>${ymKey().replace(/^\d+年/, "")}に使った食費（円・家計簿の金額）<input id="${id}" inputmode="numeric" value="${spentNow() ?? ""}" placeholder="例: 12000（家計簿の今月の食費）"></label><div class="spNote">${budgetNote()}</div><div class="rsEd card">${rsEdHtml()}</div><p class="note" style="font-size:.78rem">買い物リストにあって、まだ買っていない物は、これから払う分として差し引いて考えます。</p>`;
 // 入れた食費を保存する（変わったときだけ）。true: 変わった
@@ -5634,7 +5636,8 @@ function rulePlan(tg, keepPlans, opt) {
   const days = [...new Set(slots.map(x => x.d))], isOff = (d, m) => { const y = tg.find(z => z.d === d && z.m === m); return !y || y.st === "out" || y.st === "skip"; }, lim2 = budgetFor(days, isOff);
   const yenOf = x => ((info.get(x.recipe_id) || {}).yen || 0) * (x.p0 != null ? x.p0 : (+x.people || 2)) + (x.xy || 0);
   const costNow = () => Math.max(0, meals.filter(x => x.meal !== "仕込み").reduce((t, x) => t + yenOf(x), 0));   // 在庫の分は yenOf に入らない（買い足す分だけ）
-  const pushIn = (d, m, r, lo, who) => { const n0 = meals.length; push(d, m, r, lo, who); if (meals.length > n0 && lim2 && costNow() > lim2) { meals.length = n0; return false; } return meals.length > n0; };
+  // 2026-12-03: 栄養を先に守る（本人の決定）。栄養のために足す物・量の増やしは、予算で止めない
+  const pushIn = (d, m, r, lo, who) => { const n0 = meals.length; push(d, m, r, lo, who); return meals.length > n0; };
   // 栄養: 1日のカロリー・たんぱく質が目標の tolNut()% に届かない日は、牛乳（朝）・納豆か冷ややっこ（夜）・バナナ（朝）を足す
   const dayKP = d => meals.filter(x => x.date === d).reduce((t, x) => { const y = info.get(x.recipe_id) || {}, f = (+x.people || 2) / 2; return { k: t.k + (y.kcal || 0) * f, p: t.p + (y.p || 0) * f }; }, { k: 0, p: 0 });   // 量を増やした料理（人数2より多い）は、その分も数える
   const lim = tolNut() / 100;
@@ -5672,7 +5675,7 @@ function rulePlan(tg, keepPlans, opt) {
         const ppl = +x.people || 2, mx = sh >= 0.5 || /^白ごはん/.test(y.r.title) ? 1.5 : 1.3;   // ご飯は米の予算で別に買うので、材料費が増えない。1.5倍まで
         if ((y.kind === "副菜" || y.kind === "汁物") && sh < 0.5) continue;
         let f = Math.min(mx, Math.max(1, needK > 0 && y.kcal ? 1 + needK / (y.kcal * ppl / 2) : 1, needP > 0 && y.p ? 1 + needP / (y.p * ppl / 2) : 1));
-        const e1 = extraYen1(y.r), room = lim2 ? lim2 - costNow() : Infinity;
+        const e1 = extraYen1(y.r), room = Infinity;
         if (e1 > 0 && e1 * ppl * (f - 1) > room) f = 1 + Math.max(0, room) / (e1 * ppl);
         f = Math.floor(f * 10) / 10; if (f <= 1) continue;
         x.p0 = x.p0 != null ? x.p0 : ppl; x.xy = (x.xy || 0) + e1 * ppl * (f - 1); x.people = Math.round(ppl * f * 10) / 10; x.more = true;
@@ -5707,7 +5710,6 @@ function rulePlan(tg, keepPlans, opt) {
   const cost = Math.round(costNow());
   const buyCost = Math.round(meals.filter(x => x.meal !== "仕込み").reduce((t, x) => t + ((info.get(x.recipe_id) || {}).buyYen || 0) * (+x.people || 2), 0));
   // 予算をこえたら、値段を重く見て組み直す（2026-12-01: こえないように、値段の重みを64倍まで上げる）
-  if (lim2 && cost > lim2 * tolBud() / 100 && cw < 64) return rulePlan(tg, keepPlans, { ...opt, cw: cw * 2, _info: info, _mi: MI, _stc: STC });
   // 2026-12-01: 予算いっぱいで栄養が足りない日があるときは、値段を重く見て安い料理で組み直し、浮いた分で量を増やせる案があれば、そちらにする（栄養が足りない日が少ない方）
   if (nShort.length && cw < 16 && !opt._nb) { const alt = rulePlan(tg, keepPlans, { ...opt, cw: cw * 2, _info: info, _mi: MI, _stc: STC }); if (alt.short.length < nShort.length) return alt; }
   return { meals, cost, lim: lim2, over: !!(lim2 && cost > lim2), short: nShort, buy_cost: buyCost, prices: {}, note: `決まりで組みました（期限が近い在庫を先に使い、主菜に合う副菜・汁物をタグで選んでいます。使う材料の値段の目安は約${cost.toLocaleString()}円（在庫の物も入れる・買って余る分は入れない）${lim2 ? `／予算 約${lim2.toLocaleString()}円` : ""}）。${nShort.length ? `栄養が目標に届かない日があります: ${nShort.map(d => +d.slice(8) + "日").join("・")}。` : ""}` };
@@ -5775,7 +5777,7 @@ function rulePlanBest(tg, keepPlans, opt) {
 function rulePlanU(tg, keepPlans, opt) {
   const end = tg.reduce((m, x) => x.d > m ? x.d : m, today());
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
-  const wOf = r => wasteRaw(toPlans(r), end), over = r => !!r.over;
+  const wOf = r => wasteRaw(toPlans(r), end), over = r => false;   // 2026-12-03: 予算こえで在庫を使う組み直しを止めない
   let res = rulePlan(tg, keepPlans, opt), w = wOf(res);
   // 2026-12-01: 1週間で食材を使い切る。次の2つがあれば、それを使う料理を選びやすくして1回だけ組み直す
   //   ・買う物で、買う量（1パック・1缶・覚えた量など）の半分も、その週に使わない物（トマト缶を3缶買って、献立を直したら1つも使わない、など）
@@ -5799,16 +5801,11 @@ function rulePlanU(tg, keepPlans, opt) {
     res = r2; w = w2; opt = o2;
   }
   try { res = costOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("costOpt", e); }
-  // 2026-12-02: 予算に合わせてから、予算の中で栄養を良くする。それでも栄養がひどく足りない日があるときだけ、予算を1割までこえて足す（こえた額は書き置きに出す）
-  try { res = fitBudget(res, keepPlans, opt); } catch (e) { console.warn("fitBudget", e); }
-  try { res = nutOpt(res, keepPlans, opt, toPlans, wOf); } catch (e) { console.warn("nutOpt", e); }
-  try { res = ruleRepair(res, keepPlans, opt, toPlans); } catch (e) { console.warn("ruleRepair", e); }
-  try { const lim0 = res.lim; if (lim0) { const r2 = nutOpt({ ...res, lim: lim0 * 1.1 }, keepPlans, { ...opt, minGain: .8 }, toPlans, wOf);
-      if (r2.cost > lim0 && r2.nutScore < (res.nutScore ?? Infinity) - .5) res = { ...r2, lim: lim0, over: true, note: String(r2.note || "") + `栄養が大きく足りない日があったため、予算を約${Math.round(r2.cost - lim0).toLocaleString()}円こえて、野菜などの料理を足しました（予算の1割まで）。` }; else res = { ...res, lim: lim0 }; } } catch (e) { console.warn("nutRescue", e); }
-  // 2026-12-02: 標準の11項目で、目標の7割に届かない（食塩はこえる）日を、案の書き置きに出す
-  try { const pl = toPlans(res), L = { fib: "食物繊維", ca: "カルシウム", fe: "鉄", va: "ビタミンA", b1: "ビタミンB1", b2: "ビタミンB2", vc: "ビタミンC" };
-    const bad = [...new Set(res.meals.map(x => x.date))].sort().map(d => { const ks = new Set(); [1, 2].forEach(i => { const n = nut11(d, i, pl), T = nutTarget(i); MICRO.forEach(k => { if (n[k] < T[k] * .7) ks.add(L[k]); }); if (n.salt > T.salt) ks.add("食塩（多い）"); }); return ks.size ? `${+d.slice(8)}日（${[...ks].join("・")}）` : ""; }).filter(Boolean);
-    if (bad.length) res = { ...res, note: String(res.note || "") + `栄養（標準の11項目）で目標の7割に届かない日: ${bad.join("、")}。` }; } catch (e) { console.warn(e); }
+  // 2026-12-03: 予算に合わせて料理を安くする入れ替え（fitBudget）はやめた。栄養を先に守り、安くするのは栄養を落とさない入れ替え（costOpt）だけ
+  try { const lim0 = res.lim; res = { ...nutOpt({ ...res, lim: Infinity }, keepPlans, opt, toPlans, wOf), lim: lim0 }; } catch (e) { console.warn("nutOpt", e); }
+  try { const lim0 = res.lim; res = { ...ruleRepair({ ...res, lim: Infinity }, keepPlans, opt, toPlans), lim: lim0 }; } catch (e) { console.warn("ruleRepair", e); }
+  try { res = nutFill(res, toPlans); } catch (e) { console.warn("nutFill", e); }
+  res.over = false; res.short = []; res.note = String(res.note || "").replace(/栄養が目標に届かない日があります: [^。]*。/, "").replace(/使う材料の値段の目安は約[\d,]+円/, `使う材料の値段の目安は約${Math.round(usedCost(res.meals)).toLocaleString()}円`);
   return res;
 }
 // 2026-12-01: 買い物の金額を下げる組み合わせ探し。組んだ献立の主菜を1品ずつ、ほかの本の主菜に入れ替えてみて、
@@ -5819,6 +5816,29 @@ function rulePlanU(tg, keepPlans, opt) {
 // 2026-12-03: 最後の見直し。安くする・栄養を良くする入れ替え（costOpt・fitBudget・nutOpt）のあとで、
 //   決まりのチェック（weekCheck）と同じ見方で「似た料理」「朝は火も包丁もほぼ使わない」を確かめ、合わない料理を、同じ種類の本の料理に入れ替える。
 //   （12月の試しで、作り置きの次の日に似た料理・朝に炊き込みご飯、が入っていた）。予算は、元より上がるときは1割こえまで
+// 2026-12-03: 栄養は必ず守る（カロリー・たんぱく質が1人1日の目標の tolNut()% 以上。本人の決定）。予算は見ない。
+//   足りない日は、たんぱく質が足りなければ主菜の量・朝の牛乳・きな粉プロテイン・納豆・冷ややっこ、カロリーだけならご飯の量、の順に、安く足せる物から足す。
+//   牛乳は週3回・納豆は週2回・冷ややっこは週3回まで。量は1.6倍まで
+function nutFill(res, toPlans) {
+  const meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.map(x => x.date))].sort(), tol = tolNut() / 100;
+  const R = id => recipeOf(id), MILK = R("8d87b14da90d4a0e"), KINA = R("kinakoprotein001"), NATTO = R("single0natto0001"), TOFU = R("single0tofu00001"), EDA = R("single0edamame1"), BRO = R("single0broccol1");
+  const P = () => toPlans({ meals }), tg = { kcal: (target(1).kcal + target(2).kcal) / 2, p: (target(1).p + target(2).p) / 2 };
+  const gap = d => { const n = dayNut(d, P()); return { k: tg.kcal * tol - n.kcal, p: tg.p * tol - n.p }; };
+  const wkN = (d, r) => { const wd = weekDays(weekStartOf(d)); return new Set(P().filter(p => p.recipeId === r.id && wd.includes(p.date)).map(p => p.date + p.meal)).size; };
+  const add = (d, m, r, mx) => { if (!r || !meals.some(x => x.date === d && x.meal === m) || meals.some(x => x.date === d && x.meal === m && x.recipe_id === r.id) || (mx && wkN(d, r) >= mx)) return false;
+    meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }); return true; };
+  const scale = (d, test, key) => { let done = false; meals.filter(x => x.date === d && /^(朝|昼|夜)$/.test(x.meal) && (r => r && test(r))(R(x.recipe_id))).forEach(x => { const r = R(x.recipe_id), g = gap(d), v = +r[key] || 0; if (!v || g[key === "kcal" ? "k" : "p"] <= 0) return;
+    const p0 = x.p0 != null ? x.p0 : (+x.people || 2), cap = p0 * 1.6, ppl = +x.people || 2, nx = Math.min(cap, ppl + g[key === "kcal" ? "k" : "p"] * 2 / v + .05); if (nx <= ppl + .05) return;
+    x.p0 = p0; x.people = Math.round(nx * 10) / 10; x.more = true; done = true; }); return done; };
+  const isMain = r => kindOf(r) === "主菜" && bookOf(r), isRiceR = r => /^白ごはん/.test(r.title);
+  days.filter(d => d > today()).forEach(d => {
+    for (let k = 0; k < 8; k++) { const g = gap(d); if (g.k <= 0 && g.p <= 0) break;
+      const steps = g.p > 0 ? [() => scale(d, isMain, "p"), () => add(d, "朝", MILK, 3), () => add(d, "朝", KINA), () => add(d, "朝", NATTO, 2), () => add(d, "夜", TOFU, 3), () => add(d, "夜", EDA) || add(d, "昼", BRO), () => scale(d, isRiceR, "kcal")]
+        : [() => scale(d, isRiceR, "kcal"), () => scale(d, isMain, "kcal"), () => add(d, "朝", MILK, 3)];
+      if (!steps.some(f => f())) break; }
+  });
+  return { ...res, meals, cost: Math.round(usedCost(meals)) };
+}
 function ruleRepair(res, keepPlans, opt, toPlans) {
   const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), lim = res.lim || Infinity, noBuy = new Set(opt.noBuyDays || []);
   const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
@@ -5828,7 +5848,7 @@ function ruleRepair(res, keepPlans, opt, toPlans) {
     days.forEach(d => likeOnDay(d, P).forEach(pr => pr.forEach(p => { const i = /^rq(\d+)$/.exec(p.id); const x = i && meals[+i[1]], s0 = x && src(x); if (s0) out.add(s0); })));
     meals.forEach(x => { if (x.meal === "朝" && !x.leftover) { const r = recipeOf(x.recipe_id); if (r && bookOf(r) && !isMorningEasy(r)) out.add(x); } });
     return [...out].sort((a, b) => b.date.localeCompare(a.date)); };
-  let cur = bad(); const tried = new Set(), c0 = usedCost(meals), cap = Math.max(lim * 1.1, c0);
+  let cur = bad(); const tried = new Set(), c0 = usedCost(meals), cap = Math.max(lim * 1.1, c0);   // lim は Infinity で呼ぶ（2026-12-03: 予算は見ない。候補は安い順なので安い物から選ぶ）
   for (let g = 0; g < 10 && Date.now() - t0 < 20000; g++) {
     const x = cur.find(y => !tried.has(y)); if (!x) break; tried.add(x);
     const r0 = recipeOf(x.recipe_id); if (!r0) continue;
@@ -6396,7 +6416,7 @@ function nutShort(plans, days) {
   return { tg, nutOf, short: days.filter(d => d > today()).map(nutOf).filter(x => x.pc < tolNut() || x.pp < tolNut()) };
 }
 // 2026-12-03: 献立の決まりのチェック。アプリが組んだ献立も、手で（AIが）直した献立も、同じ決まりで確かめる。
-//   献立タブに「決まりに合わない所」として出す。AI（Claude）が献立を直したときも、これが0件になるまで直してから報告する（ルール画面にも書いてある）
+//   画面には出さない（2026-12-03: 警告を出すのではなく、アプリが組むときに直す。本人の決定）。アプリが組んだあとの組み直しと、AI（Claude）が手で直したあとの確かめに使う
 //   ng: 決まりを破っている（直す）／warn: どうしても無理なときだけ許す物（理由を伝える）
 function weekCheck(ws, plans) {
   const P = plans || S.plans, days = weekDays(ws || weekStartOf(today())), we = days[days.length - 1], t = today(), out = [];
@@ -6424,8 +6444,7 @@ function weekCheck(ws, plans) {
   // 予算: 100%以内。どうしても無理なときだけ110%まで
   const isOff = (d, m) => { const l = P.filter(p => p.date === d && p.meal === m); return !l.length || l.every(isOut); };
   const lim = budgetFor(days, isOff), cost = Math.round(P.filter(p => p.date >= days[0] && p.date <= we && !isOut(p) && !isSik(p)).reduce((s, p) => { const r = recipeOf(p.recipeId); return s + (r ? recipeYen(r) * (+p.people || 2) : 0); }, 0));
-  if (lim && cost > lim * BUD_MAX / 100) add("ng", "予算", `材料費が約${cost.toLocaleString()}円で、予算 約${lim.toLocaleString()}円の${Math.round(cost / lim * 100)}%（どうしても無理なときでも${BUD_MAX}%まで）`);
-  else if (lim && cost > lim) add("warn", "予算", `材料費が約${cost.toLocaleString()}円で、予算 約${lim.toLocaleString()}円を少しこえている（${Math.round(cost / lim * 100)}%。どうしても無理なときだけ${BUD_MAX}%まで）`);
+  // 2026-12-03: 予算は決まりから外した（栄養を先に守り、その中で安くする。本人の決定）
   return { ws: days[0], we, cost, lim, list: out, ng: out.filter(x => x.lv === "ng").length };
 }
 const BUD_MAX = 110;
@@ -6459,7 +6478,7 @@ function drawDraft() {
     <section class="card"><div class="secthead"><h3>🛒 買い物リスト（${items.length}品）</h3></div>
       ${items.length ? `<p class="note">「この献立で決める」を押すと、このリストが在庫タブの買い物リストになります。お店ではそれを見て買い、帰ったら買った物にチェックして「在庫へ」を押します。</p>
       <ul class="list">${items.map((i, n) => { const ah = n === 0 || aisleOf(items[n - 1].name) !== aisleOf(i.name) ? `<li class="aisle">${AISLES[aisleOf(i.name)]}</li>` : ""; return ah + `<li><span class="nm">${esc(i.name)}<small>${esc([...new Set(i.when)].join("・"))}</small></span><b>${esc(buyText(i))}${shortText(i) ? `<small class="dshort">${/（1つ買う）$/.test(shortText(i)) ? esc(shortText(i).replace(/（1つ買う）$/, "")) + " 使う" : "足りない分 " + esc(shortText(i))}</small>` : ""}</b></li>`; }).join("")}</ul>` : `<p class="note">買う物はありません。今の在庫で作れます。</p>`}
-      ${D.kind === "boost" ? `<p class="note">予算の余り 約${(+D.yen || 0).toLocaleString()}円${D.buyCost ? `／この案の買い足し 約${D.buyCost.toLocaleString()}円` : ""}</p>` : D.cost ? `<p class="note">材料費の目安 約${D.cost.toLocaleString()}円（在庫から使う分も含む${D.buyCost ? `・うち買い足し 約${D.buyCost.toLocaleString()}円` : ""}）／予算の目安 ${days.length}日分 約${lim.toLocaleString()}円（${tolBud()}%まで 約${Math.round(lim * tolBud() / 100).toLocaleString()}円）${D.cost > lim * tolBud() / 100 ? ` <b class="red">⚠ 約${Math.round(D.cost - lim * tolBud() / 100).toLocaleString()}円こえています</b>` : " ✅"}${D.cost > lim * tolBud() / 100 && dear.length ? `<br>材料費が高い料理: ${dear.map(x => `${esc(x.t)} 約${x.y.toLocaleString()}円`).join("、")}<button class="btn ghost wide" id="dfCheap" style="margin-top:6px">💴 高い料理を外して、安く組み直す</button>` : ""}${D.pendingCost ? `／ほかの献立の分で、買い物リストにあってまだ買っていない物の見込み 約${D.pendingCost.toLocaleString()}円` : ""}</p>` : ""}</section>
+      ${D.kind === "boost" ? `<p class="note">予算の余り 約${(+D.yen || 0).toLocaleString()}円${D.buyCost ? `／この案の買い足し 約${D.buyCost.toLocaleString()}円` : ""}</p>` : D.cost ? `<p class="note">材料費の目安 約${D.cost.toLocaleString()}円（在庫から使う分も含む${D.buyCost ? `・うち買い足し 約${D.buyCost.toLocaleString()}円` : ""}）／予算の目安 ${days.length}日分 約${lim.toLocaleString()}円（栄養を先に守るので、こえることがあります）${D.pendingCost ? `／ほかの献立の分で、買い物リストにあってまだ買っていない物の見込み 約${D.pendingCost.toLocaleString()}円` : ""}</p>` : ""}</section>
     ${lo.length || extra.length ? `<section class="card"><div class="secthead"><h3>🥕 週の終わりに残る見込み（${lo.length + extra.length}品）</h3><button class="chip${pick.size ? " on" : ""}" id="loBtn">${pick.size ? `${pick.size}品を使い切って再検討` : D.loMode ? "選ぶのをやめる" : "使い切りたい食材がある"}</button></div>
       ${D.loMode ? `<p class="note">使い切りたい物をタップして選び、上のボタンを押してください。</p>` : ""}
       <ul class="list${D.loMode ? " cart" : ""}">${lo.map(x => { const on = pick.has(x.s.id), sub = `${x.s.exp ? `期限 ${esc(x.s.exp.slice(5).replace("-", "/"))}` : ""}${x.used ? "" : "・使う予定なし"}`; return D.loMode ? `<li class="${on ? "incart" : ""}"><button class="cartbtn" data-lp="${esc(x.s.id)}"><span class="ck">${on ? "✓" : ""}</span><span class="nm">${esc(x.s.name)}<small>${sub}</small></span><b>${esc(x.left)}</b></button></li>` : `<li><span class="nm">${esc(x.s.name)}<small>${sub}</small></span><b>${esc(x.left)}</b></li>`; }).join("")}${extra.map(i => `<li><span class="nm">${esc(i.name)}<small>買う分（${esc(buyText(i))}）の残り</small></span><b>${esc(i.rest)}</b></li>`).join("")}</ul>
