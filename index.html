@@ -6267,7 +6267,7 @@ function saltCut(res, toPlans) {
         const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), s0 = saltOf(r0), before = ds.reduce((t, dd) => t + saltOver(dd, PP), 0);
         let bad0 = null;
         const opts = (!bookOf(r0) ? [] : book.filter(r => kindOf(r) === k && !U.has(r.id) && (saltOf(r) <= s0 * .7 || saltOf(r) <= s0 && (+r.kcal || 0) <= (+r0.kcal || 0) * .7) && (+r.kcal || 0) >= (+r0.kcal || 0) * .4 && (+r.p || 0) >= (+r0.p || 0) * (k === "主菜" ? .8 : .5)
-          && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))))
+          && wishKeep(r0, r) && !(k === "主菜" && FISH_RE.test(r.title) && !FISH_RE.test(r0.title)) && rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))))
           .concat(k !== "主食" && rows.every(y => y.meal === "朝") ? ["single0tofu00001", "single0cheese001", "single0edamame1"].map(recipeOf).filter(r => r && !U.has(r.id) && saltOf(r) <= s0 * .7 && !meals.some(y => y.date === x.date && y.recipe_id === r.id)) : [])
           .map(r => ({ r, nb: newN(r) })).filter(o => o.nb <= 2).sort((a, b) => (a.nb * .5 + saltOf(a.r)) - (b.nb * .5 + saltOf(b.r)) || ryOf(a.r.id) - ryOf(b.r.id)).slice(0, 6);
         if (!bookOf(r0) || (k === "副菜" && meals.filter(y => y.date === x.date && y.meal === x.meal && (q => q && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).length >= 2)) opts.unshift({ r: null, nb: 0 });   // 単品・2品目の副菜は外すことも試す
