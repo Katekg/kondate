@@ -1426,7 +1426,7 @@ const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && 
 // 2026-12-01: 2文字の名前は、長い方の名前の前か後ろに付くときだけ同じと見る（「にら」が「バニラエッセンス」に当たっていた）
 const subOk = (a, b) => { const [sh, lg] = a.length <= b.length ? [a, b] : [b, a]; return sh.length >= 3 || lg.startsWith(sh) || lg.endsWith(sh); };
 // 2026-12-03: 献立を組んでいる間（同期で動くので在庫は変わらない）は、在庫の当たりを覚えておく（1回組むのに180万回呼ばれ、遅くなっていた）
-let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null, SLC_ = null, BSC_ = null, PGC_ = null;
+let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null, SLC_ = null, BSC_ = null, PGC_ = null, IGC_ = null, PLC_ = null;
 function matchStock(name, stock, noSub) {
   if (MSC_ && (!stock || stock === S.stock)) { const k = name + "\u0001" + (noSub ? 1 : 0); if (MSC_.has(k)) return MSC_.get(k); const v = matchStock0(name, null, noSub); MSC_.set(k, v); return v; }
   return matchStock0(name, stock, noSub);
@@ -1463,8 +1463,10 @@ const leftRisk = s => { if (expSoon(s)) return true; if (LR_) return false; LR_ 
 // 「※…（注）」の行は材料ではなく注意書き（ingNotesOf で別に出す）
 const ingNotesOf = r => String(r && r.ingredients || "").split("\n").map(l => l.trim()).filter(l => /^※/.test(l)).map(l => l.replace(/：[^：]*$/, "").replace(/（注）$/, ""));
 // 長ねぎ: 部分を書いていない「ねぎ：1本」は白い部分だけ（本のレシピでは、青い部分を使うときは「ねぎの青い部分」と書いてある）
-const ingsOf = r => String(r && r.ingredients || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(l => l && !/^※/.test(l)).map(l => { const i = l.lastIndexOf("："); return i < 0 ? { name: l, amount: "" } : { name: l.slice(0, i), amount: toFrac(l.slice(i + 1)) }; })
+// 2026-12-03: 献立を組んでいる間は、材料の文字列ごとに読んだ結果を使い回す（同じレシピを何万回も読み直していた）
+const ingsOf0 = r => String(r && r.ingredients || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(l => l && !/^※/.test(l)).map(l => { const i = l.lastIndexOf("："); return i < 0 ? { name: l, amount: "" } : { name: l.slice(0, i), amount: toFrac(l.slice(i + 1)) }; })
   .flatMap(g => { const n = normName(g.name); if (!/^長ねぎ/.test(n)) return [g]; const a = String(g.amount).replace(/本分/g, "本"); return n === "長ねぎ白" ? [{ name: NEGI_W, amount: a }] : n === "長ねぎ青" ? [{ name: NEGI_G, amount: a }] : [{ name: NEGI_W, amount: a }]; });
+const ingsOf = r => { if (!IGC_) return ingsOf0(r); const k = String(r && r.ingredients || ""); let v = IGC_.get(k); if (!v) { v = ingsOf0(r); IGC_.set(k, v); } return v; };
 const stepsOf = r => String(r && r.steps || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(Boolean);
 // 2026-12-03: 献立を組んでいる間（同期で動くのでレシピは変わらない）は、idの索引から引く（4,500品を毎回端から探していた）
 let RIX_ = null;
@@ -5427,7 +5429,9 @@ function rulePlan(tg, keepPlans, opt) {
   const needPrep = r => ingsOf(r).some(i => { const n = normName(i.name); return PREP_T.has(n) && PREP_T.get(n).id !== r.id && !PREP_BUY.test(n) && !(m => m && hasQty(m))(matchStock(i.name, null, true)); });
   // 2026-12-01: 売ってない物（買い物リストの「売ってない物がある」で選んだ物）は、在庫に無ければ、それを使う料理を選ばない
   const NB = nbList().map(x => x.n), nbHit = r => NB.length && ingsOf(r).some(i => nbHitName(i.name, NB) && !(m => m && hasQty(m))(matchStock(i.name)));
-  const pool = recipeBook().filter(r => Rt[r.id] !== "bad" && ingsOf(r).length && (+r.kcal || 0) > 0 && !ngHit(r) && !needPrep(r) && !nbHit(r));
+  // 2026-12-03: 候補の料理（在庫・苦手・売ってない物で決まる）は、献立を組んでいる間は変わらないので使い回す
+  const pool = (PLC_ && PLC_.pool) || recipeBook().filter(r => Rt[r.id] !== "bad" && ingsOf(r).length && (+r.kcal || 0) > 0 && !ngHit(r) && !needPrep(r) && !nbHit(r));
+  if (PLC_ && !PLC_.pool) PLC_.pool = pool;
   const single = re => pool.find(r => !bookOf(r) && re.test(String(r.title || "")));
   // 2026-12-01: 朝の納豆・牛乳は、週に何回までにする（納豆9パック・牛乳3Lと、実際に食べる量より多かった）。1回＝その食事に1品（2人分）
   const NATTO_MAX = 2, MILK_MAX = opt.stockFirst ? 2 : 3;
@@ -5445,7 +5449,7 @@ function rulePlan(tg, keepPlans, opt) {
   const PROT = /卵|納豆|豆腐|厚揚げ|油揚げ|ツナ|鮭|サケ|ザケ|さば|サバ|あじ|アジ|ぶり|ブリ|たら|タラ|えび|エビ|いか|イカ|たこ|タコ|ハム|ベーコン|ソーセージ|ウインナ|チーズ|鶏|豚|牛|ひき肉|しらす|ちくわ|かまぼこ|魚|サーモン|ヨーグルト|大豆|さんま|サンマ|いわし|イワシ|かじき|カジキ|ほたて|ホタテ|あさり|アサリ/;
   // 2026-11-30: 料理ごとの下ごしらえ（材料・タグ・値段）は、予算をこえて組み直す時は前の結果を使い回す（組み直しが4回あり、遅くなっていた）
   const info = opt._info || new Map();
-  const myOf = r => Object.fromEntries(ingsOf(r).map(i => [i, matchStock(i.name)]).filter(([, m]) => m && must.has(m.id)).map(([i, m]) => [m.id, ingYen(i.name, i.amount) / (+r.servings || 2)]));
+  const myOf = r => !must.size ? {} : Object.fromEntries(ingsOf(r).map(i => [i, matchStock(i.name)]).filter(([, m]) => m && must.has(m.id)).map(([i, m]) => [m.id, ingYen(i.name, i.amount) / (+r.servings || 2)]));
   // 2026-12-03: 献立を組んでいる間は、料理ごとの下ごしらえを覚えておき、組み直し（1回に10回以上）で使い回す。使い切りたい在庫の分（mY）だけ毎回計算する
   if (!opt._info) pool.forEach(r => {
     const c0 = IFC_ && IFC_.get(r.id); if (c0) { info.set(r.id, { ...c0, mY: myOf(r) }); return; }
@@ -5809,8 +5813,8 @@ async function startFix(extra, picked, all, ngShop) {
 // 2026-12-01: 組んだ献立で、期限までに使い切れない在庫（豚肉など）が残るときは、その食材を「使い切りたい食材」にして組み直す（2回まで。残りが減った方を使う）
 // 2026-12-03: 組んだ献立を「決まりのチェック」（weekCheck）で確かめ、決まりに合わない所があれば、選び方を変えて1回だけ組み直し、少ない方を使う
 function rulePlanBest(tg, keepPlans, opt) {
-  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); PGC_ = new WeakMap(); RIX_ = new Map(); S.recipes.forEach(r => { if (!RIX_.has(r.id)) RIX_.set(r.id, r); }); }
-  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = PGC_ = RIX_ = null; }
+  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); PGC_ = new WeakMap(); IGC_ = new Map(); PLC_ = {}; RIX_ = new Map(); S.recipes.forEach(r => { if (!RIX_.has(r.id)) RIX_.set(r.id, r); }); }
+  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = PGC_ = RIX_ = IGC_ = PLC_ = null; }
 }
 function rulePlanBest0(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
