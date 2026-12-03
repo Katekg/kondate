@@ -4985,7 +4985,7 @@ const PAN_STEP_RE = /なべ|鍋|フライパン|煮立|煮る|煮て|煮込|ゆ�
 // 「簡単」にしてよい料理: コンロ・魚焼きグリル・オーブンを使わない（切る・あえる・のせる・電子レンジ・オーブンレンジ・トースターだけ）
 const NOFIRE_RE = /電子レンジ|レンジ|トースター|炊飯器/, FIRE_TOOL_RE = /フライパン|なべ|鍋|コンロ|魚焼き|オーブン(?!レンジ)|揚げ油|[強中弱]火|ゆで|ゆが|沸か/;
 // 道具を書いた手順で決める。道具を書かない手順（「焼く」だけ）は、レンジ・トースターを使うレシピなら同じ道具の続きとみる
-const isEasyRecipe = r => { if (!r) return false; const ss = stepsOf(r), sn = ss.flatMap(t => t.split(/。/)).filter(Boolean); if (sn.some(t => !NOFIRE_RE.test(t) && FIRE_TOOL_RE.test(t))) return false; return ss.some(t => NOFIRE_RE.test(t)) || !ss.some(t => PAN_STEP_RE.test(t)); };   // 文ごとに見る（「ゆでる。…レンジで加熱」の「ゆでる」も火とみる）
+const isEasyRecipe = r => { if (!r) return false; const ss = stepsOf(r).map(t => String(t).replace(/焼き?(のり|海苔)/g, "のり")), sn = ss.flatMap(t => t.split(/。/)).filter(Boolean); if (sn.some(t => !NOFIRE_RE.test(t) && FIRE_TOOL_RE.test(t))) return false; return ss.some(t => NOFIRE_RE.test(t)) || !ss.some(t => PAN_STEP_RE.test(t)); };   // 文ごとに見る（「ゆでる。…レンジで加熱」の「ゆでる」も火とみる）
 // 朝の簡単: 火を使わず、包丁もほぼ使わない（ちぎる・のせる・塗る・混ぜるだけ）。しそ・小ねぎなどの薬味を少し刻むくらいはよい
 const KNIFE_RE = /包丁|まな板|切|刻|みじん|せん切|千切|薄切|小口|輪切|角に|cm幅|へたを除|皮をむ|種を除|筋を(と|除)|斜め|そぎ|おろし金|すりおろ/;
 const HERB_RE = /^(青じそ|しそ|シソ|大葉|小ねぎ|青ねぎ|万能ねぎ|細ねぎ|あさつき|みょうが|焼きのり|刻みのり|のり|海苔|パセリ|イタリアンパセリ|パクチー|香菜|ディル|バジル|三つ葉|みつば|かいわれ|貝割れ|すだち|レモン|ゆず)/;
@@ -6115,7 +6115,7 @@ const wishHits = r => { if (!WISH_ || !r || !bookOf(r)) return 0; const txt = r.
     .filter(w => { const g = /^焼き(.+)$/.exec(w); if (g) { const re = g[1] === "魚" ? FISH_RE : FISH_SYN[g[1]] || FISH_SYN[{ サケ: "鮭", さけ: "鮭", サバ: "さば", 鯖: "さば", アジ: "あじ", ブリ: "ぶり", タラ: "たら" }[g[1]]]; return kindOf(r) === "主菜" && GRILL_RE.test(r.title) && (re ? re.test(r.title) : k.includes(kanaN(g[1]))); }
       return w === "魚" ? /^(主菜|主食)$/.test(kindOf(r)) && FISH_RE.test(r.title + " " + mainIngOf(r)) : k.includes(kanaN(w)); }).length; };
 const wishKeep = (r0, r) => wishHits(r) >= wishHits(r0);
-const slotFit = (d, m, r) => !r || (m === "朝" ? isMorningEasy(r) : !(EZ_ && EZ_.has(d + "|" + m)) || isEasyRecipe(r));
+const slotFit = (d, m, r) => !r || ((m !== "朝" || isMorningEasy(r)) && (!(EZ_ && EZ_.has(d + "|" + m)) || isEasyRecipe(r)));   // 2026-12-03: 朝も「簡単」の枠なら火を使わない（決まりのチェックと同じ）
 function rulePlanU(tg, keepPlans, opt) {
   EZ_ = new Set(tg.filter(x => x.st === "easy").map(x => x.d + "|" + x.m)); WISH_ = String((opt && opt.wish) || "");
   const end = tg.reduce((m, x) => x.d > m ? x.d : m, today());
@@ -6227,7 +6227,7 @@ function nutFill(res, toPlans) {
 // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の90%以上にする（本人の決定「栄養重視で90%以上。バランスも」）。
 //   足りない日に、そのまま食べる物（牛乳・チーズ・豆腐・枝豆・ブロッコリー・温野菜・ミニトマト・みかん・のりなど）か、
 //   夜に本の副菜（小松菜・ほうれん草など栄養の多い物）を1品足す。足りない分が一番減る物から選ぶ。塩分とカロリーをこえすぎる物は選ばない
-const microLack = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i), tol = tolNut() / 100; let s = 0;
+const microLack = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i), tol = tolNut() / 100 + .03; let s = 0;   // 少しゆとりを見て93%を目指す
   MICRO.forEach(k => { if (T[k]) s += Math.max(0, tol - n[k] / T[k]); }); return t + s + Math.max(0, n.salt / T.salt - 1.1) + Math.max(0, n.kcal / T.kcal - 1.2) * 3; }, 0);
 const microShort = (d, P) => [1, 2].flatMap(i => { const n = nut11(d, i, P), T = nutTarget(i); return MICRO.filter(k => T[k] && n[k] / T[k] * 100 < tolNut() - .5).map(k => ({ i, k, pc: Math.round(n[k] / T[k] * 100) })); });
 function microFill(res, toPlans) {
@@ -6242,14 +6242,14 @@ function microFill(res, toPlans) {
   for (const d of days) {
     if (Date.now() - t0 > 15000) break;
     const sideDone = new Set();
-    for (let n = 0; n < 5; n++) {
+    for (let n = 0; n < 7; n++) {
       let PP = P(); const base = microLack(d, PP); if (base < .02) break;
       const like0 = likeOnDay(d, PP).length; let best = null, bs = base - .02;
-      for (const m of ["朝", "昼", "夜"]) {
+      for (const m of ["朝", "昼", "夜", "おやつ"]) {
         const here = meals.filter(x => x.date === d && x.meal === m); if (!here.length || here.every(x => x.leftover)) continue;
         const cands = [...SG.filter(r => m === "朝" || !morningOnly(r)), ...(m === "夜" && !sideDone.has(d) ? sides : [])];
         for (const r of cands) {
-          if (here.some(x => x.recipe_id === r.id) || wkN(d, r, PP) >= (bookOf(r) ? 1 : capOf(r)) || !slotFit(d, m, r)) continue;
+          if (meals.some(x => x.date === d && x.recipe_id === r.id) || wkN(d, r, PP) >= (bookOf(r) ? 1 : capOf(r)) || !slotFit(d, m, r)) continue;
           if (bookOf(r) && meals.some(x => x.recipe_id === r.id)) continue;
           meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id });
           const P2 = P(), s2 = microLack(d, P2), ok = s2 < bs && likeOnDay(d, P2).length <= like0; meals.pop();
