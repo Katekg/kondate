@@ -6258,11 +6258,13 @@ function saltCut(res, toPlans) {
         const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), s0 = saltOf(r0);
         const before = ds.reduce((t, dd) => t + saltOver(dd, PP), 0), bad0 = bad(PP, ds);
         const cands = !bookOf(r0) ? [] : book.filter(r => kindOf(r) === k && !U.has(r.id) && saltOf(r) <= s0 * .7 && (+r.kcal || 0) >= (+r0.kcal || 0) * .7 && (+r.p || 0) >= (+r0.p || 0) * (k === "主菜" ? .8 : .5)
-          && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))).sort((a, b) => saltOf(a) - saltOf(b) || ryOf(a.id) - ryOf(b.id)).slice(0, 40);
+          && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))).sort((a, b) => saltOf(a) - saltOf(b) || ryOf(a.id) - ryOf(b.id)).slice(0, 25);
+        // 朝のおかずは、そのまま食べる物（豆腐・チーズ・枝豆）にも替えてみる
+        if (k !== "主食" && rows.every(y => y.meal === "朝")) ["single0tofu00001", "single0cheese001", "single0edamame1"].map(recipeOf).filter(r => r && !U.has(r.id) && saltOf(r) <= s0 * .7 && !meals.some(y => y.date === x.date && y.recipe_id === r.id)).forEach(r => cands.unshift(r));
         const canDrop = !bookOf(r0) || (k === "副菜" && meals.filter(y => y.date === x.date && y.meal === x.meal && (q => q && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).length >= 2);
         const tryIt = r => { const old = rows.map(y => [y, y.recipe_id, y.dish]); let removed = null;
           if (r) rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }); else removed = rows.map(y => meals.indexOf(y)).sort((a, b) => b - a).map(i => meals.splice(i, 1)[0]);
-          const P2 = P(), gain = before - ds.reduce((t, dd) => t + saltOver(dd, P2), 0), ok = bad(P2, ds) <= bad0;
+          const P2 = P(), gain = before - ds.reduce((t, dd) => t + saltOver(dd, P2), 0), ok = gain > (best ? best.gn : .01) && bad(P2, ds) <= bad0;   // 似た料理の判定は重いので、塩分が良くなる時だけ見る
           if (r) old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; }); else removed.reverse().forEach(y => meals.push(y));
           return ok ? gain : -1; };
         if (canDrop) { const gn = tryIt(null); if (gn > .01 && (!best || gn > best.gn)) best = { rows, r: null, gn }; }
