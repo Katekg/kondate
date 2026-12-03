@@ -3326,6 +3326,7 @@ function openRules() {
       "料理は、料理本とレシピサイト（キッコーマン・つくりおき食堂・つくおき）のレシピ・【自分】のレシピ・白ごはん・そのまま食べる物（納豆・冷ややっこ・牛乳・果物など）から選ぶ。新しい料理は作らない",
       "レシピサイトのレシピは、家で使うためだけにシートへ取り込む（外には出さない）。写真はコピーせず、見るときにサイトから読み込む。つくりおき食堂・つくおきのカロリー・たんぱく質は、材料から食品成分表で計算した目安",
       "昼・夜は「主食＋主菜＋副菜か汁物」の組み合わせにする（丼・カレーなど主食が入る料理は主菜を兼ねる）。主菜を2品にして副菜・汁物を無くさない。在庫で作れないときは、買い物リストに副菜・汁物の材料を入れて補う。足りない食事は、献立に「副菜か汁物なし」と出る",
+      "新しい調味料は買わない。在庫に無い調味料（使わなくてもよい物は除く）が要る料理は選ばない",
       "栄養・バランスの決まりを守った中で、買う物の金額が一番安くなるように組む（副菜・汁物を夜2品・昼1品まで減らす、量を1人前に戻す、同じ種類の安い料理に替える）",
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる。ただし1日2つまで（牛乳か豆乳で1つ、果物か乳製品でもう1つ。朝のたんぱく質のおかずの納豆・冷ややっこなどは数えない）",
       "朝は「主食＋たんぱく質のおかず」。夜は「主食＋主菜＋副菜＋汁物か副菜をもう1品」（丼・カレーなど主食が入る料理は主菜を兼ねる）",
@@ -4001,10 +4002,15 @@ const okRecipe = r => !!r && (!!bookOf(r) || isOwnR(r) || r.id === RICE_AM || r.
 // これからの献立に入っている、本のレシピではない料理（前に作られたAIのレシピなど）。「在庫から」で自分で入れた物は除く
 const notBookPlans = () => S.plans.filter(p => p.date >= today() && p.status !== "作った" && p.recipeId && !isOut(p) && (r => r && !okRecipe(r) && !/^在庫から/.test(r.memo || ""))(recipeOf(p.recipeId)));
 // 同じ料理名の写しは、料理名ごとに一番新しい1つだけ出す
+// 2026-12-03: 新しい調味料は買わない（本人の決定）。献立を組む間は、在庫に無い調味料（使わなくてもよい物は除く）が要る料理を選ばない
+let NOSEAS_ = null;
+const seasNew = r => { const k = r && r.id, c = NOSEAS_ && k && NOSEAS_.get(k); if (c) return c;
+  const l = [...new Set(ingsOf(r).filter(i => { const n = normName(i.name); return n && isSeasN(n) && !isRice(i.name) && !/^(水|湯|お湯)$/.test(n) && !isOptIng(i.name, String(i.amount || ""), false) && !(m => m && hasQty(m))(matchStock(i.name)); }).map(i => normName(i.name)))];
+  if (NOSEAS_ && k) NOSEAS_.set(k, l); return l; };
 function recipeBook() {
   const seen = new Map();
   (S.recipes || []).forEach(r => { if (!r || !r.title) return; const k = r.title; if (!bookOf(r) && seen.has(k) && !bookOf(seen.get(k))) seen.delete(k); if (!seen.has(k) || !bookOf(seen.get(k))) seen.set(k, r); });
-  return [...seen.values()].filter(okRecipe);
+  return [...seen.values()].filter(r => okRecipe(r) && (!NOSEAS_ || !seasNew(r).length));
 }
 function drawRecipes() {
   const F = S.rf || (S.rf = { q: "", kind: "", src: "" });
@@ -6130,8 +6136,8 @@ async function startFix(extra, picked, all, ngShop) {
 // 2026-12-01: 組んだ献立で、期限までに使い切れない在庫（豚肉など）が残るときは、その食材を「使い切りたい食材」にして組み直す（2回まで。残りが減った方を使う）
 // 2026-12-03: 組んだ献立を「決まりのチェック」（weekCheck）で確かめ、決まりに合わない所があれば、選び方を変えて1回だけ組み直し、少ない方を使う
 function rulePlanBest(tg, keepPlans, opt) {
-  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); PGC_ = new WeakMap(); IGC_ = new Map(); PLC_ = {}; RIX_ = new Map(); S.recipes.forEach(r => { if (!RIX_.has(r.id)) RIX_.set(r.id, r); }); }
-  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = PGC_ = RIX_ = IGC_ = PLC_ = null; }
+  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); PGC_ = new WeakMap(); IGC_ = new Map(); PLC_ = {}; NOSEAS_ = new Map(); RIX_ = new Map(); S.recipes.forEach(r => { if (!RIX_.has(r.id)) RIX_.set(r.id, r); }); }
+  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = PGC_ = RIX_ = IGC_ = PLC_ = NOSEAS_ = null; }
 }
 function rulePlanBest0(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
@@ -7266,6 +7272,8 @@ function weekCheck(ws, plans) {
   try { const u = useRate(P.filter(p => p.date > t && p.status !== "作った")); if (u.rate * 100 < USE_MIN - .5) add("ng", "使い切り", `買う物のうち使う量が${Math.round(u.rate * 100)}%（${USE_MIN}%以上）。余る物: ${u.left.sort((a, b) => b.w * (1 - b.f) - a.w * (1 - a.f)).slice(0, 5).map(x => `${x.name} ${x.rest}`).join("、")}`); } catch (e) {}
   // 2026-12-03: バランス（朝・夜の形、単品は1日2つまで、量は0.8〜1.2倍、主菜を週で回す、野菜の色、作り方を重ねない・揚げ物は週2回まで）
   try { const fd = live.filter(d => d > t); fd.forEach(d => balDay(d, P).forEach(m => add("ng", "バランス", `${fmtDay(d)}: ${m}`))); [...new Set(fd.map(monOf))].forEach(mo => balWeek(mo, P).msgs.forEach(m => add("ng", "バランス", m))); } catch (e) {}
+  // 2026-12-03: 新しい調味料は買わない。在庫に無い調味料が要る料理を入れない
+  try { const ng = new Map(); P.filter(p => p.date > t && live.includes(p.date) && p.status !== "作った" && !(p.leftover === true || p.leftover === "TRUE")).forEach(p => { const r = recipeOf(p.recipeId); if (!r) return; const l = seasNew(r); if (l.length) ng.set(fmtDay(p.date) + p.meal + "「" + p.title + "」", l); }); ng.forEach((l, k) => add("ng", "調味料", `${k}に、在庫に無い調味料（${l.join("・")}）が要る`)); } catch (e) {}
   // 2026-12-03: 食塩は、2人とも目標の${SALT_MAX}%以内
   try { live.filter(d => d > t).forEach(d => { const l = saltHigh(d, P); if (l.length) add("ng", "塩分", `${fmtDay(d)}の食塩が目標の${Math.max(...l.map(x => x.pc))}%（${SALT_MAX}%まで）`); }); } catch (e) {}
   // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の MICRO_TOL%（80%）以上
