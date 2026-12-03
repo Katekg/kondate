@@ -3350,6 +3350,7 @@ function openRules() {
     ]],
     ["⚖ 許容値", [
       `栄養（カロリー・たんぱく質と、食物繊維・カルシウム・鉄・ビタミンA・B1・B2・C）は、2人とも毎日、目標の${tolNut()}%以上。足りない日は、そのまま食べる物（牛乳・チーズ・豆腐・枝豆・ブロッコリー・みかんなど）か、夜に栄養の多い副菜を1品足す`,
+      `食塩は、2人とも毎日、目標（食事摂取基準の目標量）の${SALT_MAX}%以内。多い日は、塩分の多い料理を、同じ種類で塩分の少ない料理に替える`,
       `予算は${tolBud()}%まで（どうしても無理なときだけ${BUD_MAX}%まで）`,
       `肉・魚・牛乳などは、在庫（買った量）が必要な量の±${+SET("許容_買った量") || 15}%以内なら、買い足さずに使う料理に均等に分ける`,
       "（数字は「好み・予算」で変えられます）",
@@ -6151,6 +6152,7 @@ function rulePlanU(tg, keepPlans, opt) {
   try { res = stockSingles(res, toPlans); } catch (e) { console.warn("stockSingles", e); }
   try { res = nutFill(res, toPlans); } catch (e) { console.warn("nutFill", e); }
   try { res = microFill(res, toPlans); } catch (e) { console.warn("microFill", e); }
+  try { res = saltCut(res, toPlans); res = microFill(res, toPlans); } catch (e) { console.warn("saltCut", e); }
   res.over = false; res.short = []; res.note = String(res.note || "").replace(/栄養が目標に届かない日があります: [^。]*。/, "").replace(/使う材料の値段の目安は約[\d,]+円/, `使う材料の値段の目安は約${Math.round(usedCost(res.meals)).toLocaleString()}円`);
   return res;
 }
@@ -6228,8 +6230,51 @@ function nutFill(res, toPlans) {
 //   足りない日に、そのまま食べる物（牛乳・チーズ・豆腐・枝豆・ブロッコリー・温野菜・ミニトマト・みかん・のりなど）か、
 //   夜に本の副菜（小松菜・ほうれん草など栄養の多い物）を1品足す。足りない分が一番減る物から選ぶ。塩分とカロリーをこえすぎる物は選ばない
 const microLack = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i), tol = tolNut() / 100 + .03; let s = 0;   // 少しゆとりを見て93%を目指す
-  MICRO.forEach(k => { if (T[k]) s += Math.max(0, tol - n[k] / T[k]); }); return t + s + Math.max(0, n.salt / T.salt - 1.1) + Math.max(0, n.kcal / T.kcal - 1.25) * 3; }, 0);
+  MICRO.forEach(k => { if (T[k]) s += Math.max(0, tol - n[k] / T[k]); }); return t + s + Math.max(0, n.salt / T.salt - 1) * 2 + Math.max(0, n.kcal / T.kcal - 1.25) * 3; }, 0);
 const microShort = (d, P) => [1, 2].flatMap(i => { const n = nut11(d, i, P), T = nutTarget(i); return MICRO.filter(k => T[k] && n[k] / T[k] * 100 < tolNut() - .5).map(k => ({ i, k, pc: Math.round(n[k] / T[k] * 100) })); });
+// 2026-12-03: 塩分を減らす（本人の決定「塩分も直して」）。2人とも、1日の食塩が目標（食事摂取基準の目標量）の110%以内にする。
+//   塩分の多い料理から、同じ種類（主菜・副菜・主食など）で塩分の少ない料理に入れ替える（単品や、副菜が2品以上ある時の副菜は外すことも試す）。作り置きの分も一緒に替える。
+//   栄養（カロリー・たんぱく質・11項目）が足りなくなる入れ替え、似た料理・枠の決まり・希望を崩す入れ替えはしない
+const SALT_MAX = 110;
+const saltOver = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i); return t + (T.salt ? Math.max(0, n.salt / T.salt - SALT_MAX / 100 + .05) : 0); }, 0);
+const saltHigh = (d, P) => [1, 2].map(i => { const n = nut11(d, i, P), T = nutTarget(i); return { i, pc: T.salt ? Math.round(n.salt / T.salt * 100) : 0 }; }).filter(x => x.pc > SALT_MAX);
+function saltCut(res, toPlans) {
+  const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), P = () => toPlans({ meals });
+  const days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today());
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId));
+  const saltOf = r => (n => n ? +n.salt || 0 : 0)(recipeNut(r));
+  const book = recipeBook().filter(r => bookOf(r) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r));
+  const bad = (PP, ds) => ds.reduce((t, d) => t + nutShort(PP, [d]).short.length * 5 + microShort(d, PP).length * 2 + likeOnDay(d, PP).length * 5, 0);
+  for (let g = 0; g < 40 && Date.now() - t0 < 25000; g++) {
+    const PP = P(), hot = days.filter(d => saltOver(d, PP) > 0); if (!hot.length) break;
+    let best = null;
+    for (const d of hot) {
+      // その日に食べる料理（作り置きは元の料理）を塩分の多い順に
+      const srcs = [...new Set(meals.filter(x => x.date === d).map(x => x.leftover ? meals.filter(y => !y.leftover && y.recipe_id === x.recipe_id && y.date <= x.date).sort((a, b) => b.date.localeCompare(a.date))[0] : x).filter(Boolean))]
+        .map(x => ({ x, r: recipeOf(x.recipe_id) })).filter(o => o.r && saltOf(o.r) >= .6 && !/^白ごはん/.test(o.r.title)).sort((a, b) => saltOf(b.r) - saltOf(a.r)).slice(0, 4);
+      for (const { x, r: r0 } of srcs) {
+        if (Date.now() - t0 > 25000) break;
+        const rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))], ds = [...new Set(rows.map(y => y.date))];
+        const k = kindOf(r0), U = new Set(meals.map(y => y.recipe_id)), s0 = saltOf(r0);
+        const before = ds.reduce((t, dd) => t + saltOver(dd, PP), 0), bad0 = bad(PP, ds);
+        const cands = !bookOf(r0) ? [] : book.filter(r => kindOf(r) === k && !U.has(r.id) && saltOf(r) <= s0 * .7 && (+r.kcal || 0) >= (+r0.kcal || 0) * .7 && (+r.p || 0) >= (+r0.p || 0) * (k === "主菜" ? .8 : .5)
+          && wishKeep(r0, r) && rows.every(y => slotFit(y.date, y.meal, r)) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title))).sort((a, b) => saltOf(a) - saltOf(b) || ryOf(a.id) - ryOf(b.id)).slice(0, 40);
+        const canDrop = !bookOf(r0) || (k === "副菜" && meals.filter(y => y.date === x.date && y.meal === x.meal && (q => q && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).length >= 2);
+        const tryIt = r => { const old = rows.map(y => [y, y.recipe_id, y.dish]); let removed = null;
+          if (r) rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }); else removed = rows.map(y => meals.indexOf(y)).sort((a, b) => b - a).map(i => meals.splice(i, 1)[0]);
+          const P2 = P(), gain = before - ds.reduce((t, dd) => t + saltOver(dd, P2), 0), ok = bad(P2, ds) <= bad0;
+          if (r) old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; }); else removed.reverse().forEach(y => meals.push(y));
+          return ok ? gain : -1; };
+        if (canDrop) { const gn = tryIt(null); if (gn > .01 && (!best || gn > best.gn)) best = { rows, r: null, gn }; }
+        for (const r of cands) { if (Date.now() - t0 > 25000) break; const gn = tryIt(r); if (gn > .01 && (!best || gn > best.gn)) best = { rows, r, gn }; }
+      }
+    }
+    if (!best) break;
+    if (best.r) best.rows.forEach(y => { y.recipe_id = best.r.id; y.dish = best.r.title; });
+    else best.rows.forEach(y => { const i = meals.indexOf(y); if (i >= 0) meals.splice(i, 1); });
+  }
+  return { ...res, meals, cost: Math.round(usedCost(meals)) };
+}
 function microFill(res, toPlans) {
   const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today()), Rt = rates();
   const R = id => recipeOf(id), P = () => toPlans({ meals });
@@ -6886,6 +6931,8 @@ function weekCheck(ws, plans) {
     const q = P.find(x => x.id !== p.id && x.recipeId === p.recipeId && !isLo(x) && x.date < p.date && x.date >= shiftDay(p.date, -7)); if (q) add("warn", "7日以内", `${dm(p.date, p.meal)}「${p.title}」は${fmtDay(q.date)}にも作った（7日以内）`); });
   // 栄養（カロリー・たんぱく質が目標の${tolNut()}%以上）
   try { nutShort(P, live).short.forEach(x => add("ng", "栄養", `${fmtDay(x.d)}の栄養が目標より少ない（カロリー${x.pc}%・たんぱく質${x.pp}%）`)); } catch (e) {}
+  // 2026-12-03: 食塩は、2人とも目標の${SALT_MAX}%以内
+  try { live.filter(d => d > t).forEach(d => { const l = saltHigh(d, P); if (l.length) add("ng", "塩分", `${fmtDay(d)}の食塩が目標の${Math.max(...l.map(x => x.pc))}%（${SALT_MAX}%まで）`); }); } catch (e) {}
   // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の90%以上
   try { const NL = { fib: "食物繊維", ca: "カルシウム", fe: "鉄", va: "ビタミンA", b1: "ビタミンB1", b2: "ビタミンB2", vc: "ビタミンC" };
     live.filter(d => d > t).forEach(d => { const l = microShort(d, P); if (l.length) add("ng", "栄養", `${fmtDay(d)}の${[...new Set(l.map(x => NL[x.k] + x.pc + "%"))].join("・")}が目標より少ない`); }); } catch (e) {}
