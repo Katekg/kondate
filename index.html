@@ -1426,7 +1426,7 @@ const canDiff = (a, b) => { const x = canKind(a), y = canKind(b); return !!x && 
 // 2026-12-01: 2文字の名前は、長い方の名前の前か後ろに付くときだけ同じと見る（「にら」が「バニラエッセンス」に当たっていた）
 const subOk = (a, b) => { const [sh, lg] = a.length <= b.length ? [a, b] : [b, a]; return sh.length >= 3 || lg.startsWith(sh) || lg.endsWith(sh); };
 // 2026-12-03: 献立を組んでいる間（同期で動くので在庫は変わらない）は、在庫の当たりを覚えておく（1回組むのに180万回呼ばれ、遅くなっていた）
-let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null, SLC_ = null, BSC_ = null;
+let MSC_ = null, RSC_ = null, GIC_ = null, IFC_ = null, SLC_ = null, BSC_ = null, PGC_ = null;
 function matchStock(name, stock, noSub) {
   if (MSC_ && (!stock || stock === S.stock)) { const k = name + "\u0001" + (noSub ? 1 : 0); if (MSC_.has(k)) return MSC_.get(k); const v = matchStock0(name, null, noSub); MSC_.set(k, v); return v; }
   return matchStock0(name, stock, noSub);
@@ -1466,7 +1466,9 @@ const ingNotesOf = r => String(r && r.ingredients || "").split("\n").map(l => l.
 const ingsOf = r => String(r && r.ingredients || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(l => l && !/^※/.test(l)).map(l => { const i = l.lastIndexOf("："); return i < 0 ? { name: l, amount: "" } : { name: l.slice(0, i), amount: toFrac(l.slice(i + 1)) }; })
   .flatMap(g => { const n = normName(g.name); if (!/^長ねぎ/.test(n)) return [g]; const a = String(g.amount).replace(/本分/g, "本"); return n === "長ねぎ白" ? [{ name: NEGI_W, amount: a }] : n === "長ねぎ青" ? [{ name: NEGI_G, amount: a }] : [{ name: NEGI_W, amount: a }]; });
 const stepsOf = r => String(r && r.steps || "").replace(/ロリエ/g, "ローリエ").split("\n").map(l => l.trim()).filter(Boolean);
-const recipeOf = id => S.recipes.find(r => r.id === id) || (S.tmpRecipes || []).find(r => r.id === id) || null;
+// 2026-12-03: 献立を組んでいる間（同期で動くのでレシピは変わらない）は、idの索引から引く（4,500品を毎回端から探していた）
+let RIX_ = null;
+const recipeOf = id => (RIX_ ? RIX_.get(id) : S.recipes.find(r => r.id === id)) || (S.tmpRecipes || []).find(r => r.id === id) || null;
 
 // ===== 献立と在庫の押さえ =====
 const isLo = p => String(p.leftover).toUpperCase() === "TRUE";
@@ -1484,6 +1486,11 @@ const restDish = r => stepsOf(r).some(t => String(t).split(/[。．]/).some(x =>
 const notYet = p => p.status !== "作った" && p.date >= today();
 // これから食べる予定を、日付・料理・食事ごとにまとめる（作り置きは、その前に作る予定があるときだけ数える）
 function planGroups(plans, keep) {
+  // 2026-12-03: 献立を組んでいる間は、同じ献立の配列から作った結果を使い回す（買い物の見積もりで2回ずつ作っていた）
+  if (PGC_ && plans && !keep) { let v = PGC_.get(plans); if (!v) { v = planGroups0(plans); PGC_.set(plans, v); } return v; }
+  return planGroups0(plans, keep);
+}
+function planGroups0(plans, keep) {
   const g = new Map();
   for (const p of (plans || S.plans).filter(p => notYet(p) || (keep && keep(p)))) {
     const r = recipeOf(p.recipeId); const key = `${p.date}|${p.recipeId || p.title}|${p.meal}`;
@@ -5802,8 +5809,8 @@ async function startFix(extra, picked, all, ngShop) {
 // 2026-12-01: 組んだ献立で、期限までに使い切れない在庫（豚肉など）が残るときは、その食材を「使い切りたい食材」にして組み直す（2回まで。残りが減った方を使う）
 // 2026-12-03: 組んだ献立を「決まりのチェック」（weekCheck）で確かめ、決まりに合わない所があれば、選び方を変えて1回だけ組み直し、少ない方を使う
 function rulePlanBest(tg, keepPlans, opt) {
-  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); }
-  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = null; }
+  const outer = !MSC_; if (outer) { MSC_ = new Map(); RSC_ = new Map(); GIC_ = new Map(); IFC_ = new Map(); SLC_ = new Map(); BSC_ = new Map(); PGC_ = new WeakMap(); RIX_ = new Map(); S.recipes.forEach(r => { if (!RIX_.has(r.id)) RIX_.set(r.id, r); }); }
+  try { return rulePlanBest0(tg, keepPlans, opt); } finally { if (outer) MSC_ = RSC_ = GIC_ = IFC_ = SLC_ = BSC_ = PGC_ = RIX_ = null; }
 }
 function rulePlanBest0(tg, keepPlans, opt) {
   const toPlans = r => keepPlans.concat(r.meals.map((x, i) => ({ id: "rq" + i, date: x.date, meal: x.meal, title: x.dish, recipeId: x.recipe_id, people: String(x.people), leftover: x.leftover ? "TRUE" : "", status: "予定" })));
