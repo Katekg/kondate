@@ -6109,7 +6109,7 @@ let WISH_ = "";
 const FISH_RE = /鮭|サケ|ザケ|さば|サバ|あじ|アジ|ぶり|ブリ|たら|タラ|いわし|イワシ|さんま|サンマ|かじき|カジキ|魚(?!肉ソーセージ|肉ハム)|サーモン|ししゃも|えび|エビ|いか|イカ|たこ|タコ|ほたて|ホタテ|あさり|アサリ|かき|カキ/;
 const wishHits = r => { if (!WISH_ || !r || !bookOf(r)) return 0; const txt = r.title + " " + ingsOf(r).map(i => i.name).join(" "), k = kanaN(txt);
   return WISH_.split(/[、,，。\s]+/).map(w => w.replace(/を.*$|が.*$|は.*$|多め|少なめ|[0-9０-９]+回|週.*$/g, "").trim()).filter(w => w && !/なし|以外|いらない|避け|控え/.test(w))
-    .filter(w => w === "魚" ? kindOf(r) === "主菜" && FISH_RE.test(r.title + " " + mainIngOf(r)) : k.includes(kanaN(w))).length; };
+    .filter(w => w === "魚" ? /^(主菜|主食)$/.test(kindOf(r)) && FISH_RE.test(r.title + " " + mainIngOf(r)) : k.includes(kanaN(w))).length; };
 const wishKeep = (r0, r) => wishHits(r) >= wishHits(r0);
 const slotFit = (d, m, r) => !r || (m === "朝" ? isMorningEasy(r) : !(EZ_ && EZ_.has(d + "|" + m)) || isEasyRecipe(r));
 function rulePlanU(tg, keepPlans, opt) {
