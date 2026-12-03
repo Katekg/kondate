@@ -3332,6 +3332,7 @@ function openRules() {
       "主菜（昼・夜）は、肉・魚・卵・大豆（豆腐など）を、週（月〜日）にそれぞれ2回以上。同じ食材（鮭・さば・鶏むね・豚など）は週2回まで（作り置きを食べる回も数える）",
       "野菜の色: 1日に、緑（小松菜・ブロッコリーなど）、赤や橙（にんじん・トマト・かぼちゃなど）、白や茶（大根・きのこ・玉ねぎ・キャベツなど）の野菜を、それぞれ1つ以上使う（薬味・飾りは数えない）",
       "1食の中で、炒め物どうし・煮物どうしにしない（汁物は除く）。揚げ物は週2回まで",
+      "夜のたんぱく質のおかず（肉・魚・卵・大豆を使い、1人分のたんぱく質が6g以上の料理。主食は除く）は2品まで",
       "たれ・ドレッシング・ペーストなど、調味料と薬味だけで作る物は、料理として選ばない（本で副菜・主食になっていても）",
       "在庫にある物で代われる材料は、在庫の物を使う（買わない）。買い物リストに、代わりに使える物どうしが両方あるときは、片方にまとめて買う（例: 白ごまと黒ごま、片栗粉と強力小麦粉）",
       "野菜が在庫に無いときは、在庫の近い野菜で代える（レタス→キャベツ・水菜、ほうれん草→小松菜、小松菜→ほうれん草・チンゲン菜・水菜・豆苗、白菜→キャベツ、きゅうり→大根）。生でも加熱でも使える組だけにしている",
@@ -6275,7 +6276,9 @@ const saltHigh = (d, P) => [1, 2].map(i => { const n = nut11(d, i, P), T = nutTa
 //   ④ 主菜（昼・夜）は、肉・魚・卵・大豆を週（月〜日）にそれぞれ2回以上。同じ食材（鮭・鶏むねなど）は週2回まで
 //   ⑤ 野菜の色: 1日に、緑・赤や橙・白や茶の野菜をそれぞれ1つ以上
 //   ⑥ 1食の中で、炒め物どうし・煮物どうしを重ねない（汁物は除く）。揚げ物は週2回まで
-const PORT_MIN = .8, PORT_MAX = 1.2, FRY_MAX = 2, PROT_MIN = 2, PROT_KEY_MAX = 2;
+const PORT_MIN = .8, PORT_MAX = 1.2, FRY_MAX = 2, PROT_MIN = 2, PROT_KEY_MAX = 2, PM_PROT_MAX = 2;
+// 2026-12-03: 夜のたんぱく質のおかずは2品まで（本人の決定）。肉・魚・卵・大豆を使い、1人分のたんぱく質が6g以上の料理（主食は除く）
+const protDish = r => !!r && kindOf(r) !== "主食" && !!protOf(r) && (+r.p || 0) >= 6;
 const BAL_DRINK = /^(牛乳|豆乳)/;
 const BAL_FD = /みかん|バナナ|りんご|キウイ|いちご|苺|ぶどう|柿|梨|オレンジ|グレープフルーツ|パイン|果物|フルーツ|チーズ|ヨーグルト/;
 const isSingleR = r => !!r && !bookOf(r) && !isOwnR(r) && kindOf(r) !== "主食";
@@ -6307,7 +6310,8 @@ function balDay(d, P) {
   if (am.length) { if (!am.some(x => kindOf(x.r) === "主食")) out.push("朝に主食が無い"); if (!mp) out.push("朝にたんぱく質のおかずが無い"); }
   const pm = of("夜");
   if (pm.length && !outM("夜")) { const sides = pm.filter(x => /^(副菜|汁物)$/.test(kindOf(x.r)) && !isSingleR(x.r)).length;
-    if (!pm.some(x => kindOf(x.r) === "主食")) out.push("夜に主食が無い"); if (!pm.some(x => mainLike(x.r))) out.push("夜に主菜が無い"); if (sides < 2) out.push(`夜の副菜・汁物が${sides}品（2品にする）`); }
+    if (!pm.some(x => kindOf(x.r) === "主食")) out.push("夜に主食が無い"); if (!pm.some(x => mainLike(x.r))) out.push("夜に主菜が無い"); if (sides < 2) out.push(`夜の副菜・汁物が${sides}品（2品にする）`);
+    const pd = pm.filter(x => protDish(x.r)); if (pd.length > PM_PROT_MAX) out.push(`夜のたんぱく質のおかずが${pd.length}品（${pd.map(x => x.r.title).join("・")}。${PM_PROT_MAX}品まで）`); }
   // ② 単品
   const sg = L.filter(x => isSingleR(x.r) && x !== mp), dr = sg.filter(x => BAL_DRINK.test(x.r.title)), fd = sg.filter(x => !BAL_DRINK.test(x.r.title) && BAL_FD.test(x.r.title));
   dr.slice(1).forEach(x => out.push(`飲み物の単品が2つ目（${x.r.title}）`)); fd.slice(1).forEach(x => out.push(`果物・乳製品の単品が2つ目（${x.r.title}）`));
@@ -6366,6 +6370,8 @@ function balPass(res, toPlans, strict) {
       const L = balRows(d, PP), col = colorsOf(L), miss = VEG_COL.filter(([c]) => !col.has(c)), hasCol = r => !miss.length || miss.some(([, re]) => ingsOf(r).some(i => re.test(normName(i.name) || i.name)));
       // 単品を外す（朝のたんぱく質のおかずは残す）
       const mp = amProt(L); meals.filter(y => y.date === d && (q => isSingleR(q))(recipeOf(y.recipe_id)) && !(mp && y.recipe_id === mp.r.id && y.meal === "朝")).forEach(y => moves.push({ est: 1, ds: [d], apply: () => meals.splice(meals.indexOf(y), 1), undo: () => meals.push(y) }));
+      // 夜の副菜・汁物が3品あるときは、1品外すのも試す
+      if (sideN(d, "夜") >= 3) meals.filter(y => y.date === d && y.meal === "夜" && !y.leftover && (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)))(recipeOf(y.recipe_id))).forEach(y => moves.push({ est: .5, ds: [d], apply: () => meals.splice(meals.indexOf(y), 1), undo: () => meals.push(y) }));
       // 朝のたんぱく質
       if (!mp && meals.some(y => y.date === d && y.meal === "朝")) MP.forEach(r => addRow(d, "朝", r, 2));
       // 夜・昼に副菜・汁物を足す（足りない色の野菜を使う物）
