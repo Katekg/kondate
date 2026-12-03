@@ -5791,7 +5791,7 @@ function rulePlan(tg, keepPlans, opt) {
     // 2026-11-30: 希望に書いた食材は、買い足す物でも点を引かない（「鮭」と書いても、買う物なので選ばれなかった）
     // 2026-12-01: お店で売っている量（覚えた量）で買う物は、その週に半分以上使えるよう、使う料理を2品まで強く選ぶ
     if (packWant.size) x.buy.forEach(n => { if (packWant.has(n) && (packCnt.get(n) || 0) < 2) v += 6; });
-    { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.5 : -8) * wk * BUYK; }); }   // 2026-12-03: ふだん買わない物 -3 → -8（いか・みょうが・ゆかりなどを1回のために買っていた）   // 希望の料理は、ほかの買い足しも軽く見る
+    { const wk = wishB(x) > 0 ? 0.3 : 1; x.buy.forEach(n => { if (wishW.some(w => w === "魚" ? FISH_RE.test(n) : wishRe(w).test(kanaN(n)))) return; v += toBuy.has(n) ? 0.8 : (COMMON_ING.test(n) ? -1.5 : -8) * wk * BUYK; }); }   // 2026-12-03: ふだん買わない物 -3 → -8（いか・みょうが・ゆかりなどを1回のために買っていた）   // 希望の料理は、ほかの買い足しも軽く見る
     if (x.book && recent.has(x.id)) v -= 6;
     if (G.get(x.id) === grp) v += 0.5;
     if (Rt[x.id] === "good") v += 1;
