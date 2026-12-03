@@ -6282,8 +6282,8 @@ const isSingleR = r => !!r && !bookOf(r) && !isOwnR(r) && kindOf(r) !== "主食"
 const VEG_COL = [["緑", /小松菜|ほうれん草|ほうれんそう|ホウレンソウ|ブロッコリー|ピーマン|ちんげん|チンゲン|青梗菜|水菜|春菊|小ねぎ|万能ねぎ|青ねぎ|細ねぎ|にら|ニラ|枝豆|オクラ|いんげん|さやえんどう|絹さや|スナップ|きゅうり|胡瓜|レタス|アスパラ|豆苗|大葉|青じそ|ズッキーニ|ゴーヤ|菜の花|菜花|モロヘイヤ|グリーンピース|ルッコラ|ベビーリーフ|クレソン|三つ葉|みつば|セロリ|葉$|貝割れ|かいわれ|せり|そら豆|空豆/],
   ["赤や橙", /にんじん|人参|ニンジン|トマト|かぼちゃ|カボチャ|南瓜|パプリカ|赤ピーマン|ラディッシュ|紫キャベツ|ビーツ/],
   ["白や茶", /大根|だいこん|玉ねぎ|たまねぎ|玉葱|白菜|キャベツ|もやし|かぶ|カブ|じゃがいも|じゃが芋|ジャガイモ|ごぼう|れんこん|蓮根|カリフラワー|長ねぎ|^ねぎ|白ねぎ|しめじ|しいたけ|椎茸|えのき|エリンギ|まいたけ|舞茸|マッシュルーム|きのこ|なめこ|里芋|里いも|長芋|長いも|山芋|たけのこ|筍/]];
-const PROT_K = [["鮭", "魚", /鮭|サケ|ザケ|サーモン|しゃけ/], ["さば", "魚", /さば|サバ|鯖/], ["ぶり", "魚", /ぶり|ブリ|鰤/], ["たら", "魚", /たら(?!こ)|タラ|鱈/], ["あじ", "魚", /あじ|アジ|鯵/], ["いわし", "魚", /いわし|イワシ|鰯/], ["さんま", "魚", /さんま|サンマ/], ["かじき", "魚", /かじき|カジキ/],
-  ["えび", "魚", /えび|エビ|海老/], ["いか", "魚", /いか|イカ/], ["たこ", "魚", /たこ|タコ/], ["貝", "魚", /ほたて|ホタテ|あさり|アサリ|しじみ|牡蠣/], ["ツナ", "魚", /ツナ/], ["練り物", "魚", /ちくわ|竹輪|かまぼこ|カニ風味|かにかま|はんぺん|さつま揚げ/], ["魚", "魚", /魚(?!肉ソーセージ)|しらす|じゃこ|たらこ|明太/],
+const PROT_K = [["鮭", "魚", /鮭|サケ|ザケ|さけ|サーモン|しゃけ/], ["さば", "魚", /さば|サバ|鯖/], ["ぶり", "魚", /ぶり|ブリ|鰤/], ["たら", "魚", /たら(?!こ)|タラ|鱈/], ["あじ", "魚", /あじ|アジ|鯵/], ["いわし", "魚", /いわし|イワシ|鰯/], ["さんま", "魚", /さんま|サンマ/], ["かじき", "魚", /かじき|カジキ/],
+  ["えび", "魚", /えび|エビ|海老/], ["いか", "魚", /いか|イカ/], ["たこ", "魚", /たこ|タコ/], ["貝", "魚", /ほたて|ホタテ|あさり|アサリ|しじみ|牡蠣/], ["ツナ", "魚", /ツナ/], ["練り物", "魚", /ちくわ|竹輪|かまぼこ|カニ風味|かにかま|はんぺん|さつま揚げ/], ["魚", "魚", /魚(?!肉ソーセージ)|しらす|じゃこ|たらこ|明太|かつお(?!節|ぶし)|カツオ|まぐろ|マグロ|鯛|ししゃも/],
   ["鶏むね", "肉", /鶏むね|鶏胸|むね肉|胸肉|ささみ|ささ身/], ["ひき肉", "肉", /ひき肉|挽き?肉|ミンチ|合いびき|あいびき|つくね|ハンバーグ/], ["鶏もも", "肉", /鶏もも|もも肉|手羽|チキン|鶏(?!ガラ|がら|ひき|挽|むね|胸)/], ["豚", "肉", /豚|ポーク/], ["牛", "肉", /牛(?!乳)|ビーフ/], ["加工肉", "肉", /ハム|ベーコン|ウインナ|ソーセージ/],
   ["卵", "卵", /卵|たまご|タマゴ|玉子|うずら|オムレツ|エッグ/], ["豆腐", "大豆", /豆腐|厚揚げ|生揚げ|がんも/], ["油揚げ", "大豆", /油揚げ|油あげ/], ["納豆", "大豆", /納豆/], ["大豆", "大豆", /大豆|おから|豆乳/]];
 const PROTC_ = new Map();
@@ -6317,7 +6317,8 @@ function balDay(d, P) {
   // ⑤ 野菜の色
   if (of("昼").length || of("夜").length) { const col = colorsOf(L); VEG_COL.forEach(([c]) => { if (!col.has(c)) out.push(`${c}の野菜が無い`); }); }
   // ⑥ 1食の中の作り方
-  ["昼", "夜"].forEach(m => { const hs = of(m).filter(x => !isSingleR(x.r) && kindOf(x.r) !== "汁物").map(x => tagsOf(x.r).how); [["炒める", "炒め物"], ["煮る", "煮物"]].forEach(([h, l]) => { if (hs.filter(y => y === h).length >= 2) out.push(`${MEAL_LABEL[m] || m}に${l}が2品`); }); });
+  //   作り置きだけを食べる食事（もう作った物）は、ここでは数えない（作る食事のほうで見る）
+  ["昼", "夜"].forEach(m => { if (of(m).every(x => isLo(x.p) || kindOf(x.r) === "主食")) return; const hs = of(m).filter(x => !isSingleR(x.r) && kindOf(x.r) !== "汁物").map(x => tagsOf(x.r).how); [["炒める", "炒め物"], ["煮る", "煮物"]].forEach(([h, l]) => { if (hs.filter(y => y === h).length >= 2) out.push(`${MEAL_LABEL[m] || m}に${l}が2品`); }); });
   return out;
 }
 // 週（月〜日）の決まり。n は足りない・多すぎる回数の合計（組み直しの良し悪しに使う）
@@ -6332,7 +6333,8 @@ function balWeek(mon, P) {
   if (fry.size > FRY_MAX) { n += fry.size - FRY_MAX; msgs.push(`${fmtDay(mon)}からの週の揚げ物が${fry.size}回（${FRY_MAX}回まで）`); }
   return { n, msgs };
 }
-const balN = (P, ds) => ds.reduce((t, d) => t + balDay(d, P).length, 0) + [...new Set(ds.map(monOf))].reduce((t, mo) => t + balWeek(mo, P).n, 0);
+const balN = (P, ds) => { if (!ds.length) return 0; const s = [...ds].sort(), lo = shiftDay(s[0], -7), hi = shiftDay(s[s.length - 1], 7), Q = P.filter(p => p.date >= lo && p.date <= hi);   // 見る日の前後だけにしてから数える（速くする）
+  return ds.reduce((t, d) => t + balDay(d, Q).length, 0) + [...new Set(ds.map(monOf))].reduce((t, mo) => t + balWeek(mo, Q).n, 0); };
 // バランスの組み直し。量を0.8〜1.2倍にしてから、決まりに合わない日の料理を入れ替え・足し・外して直す。
 //   strict のときは、栄養（カロリー・たんぱく質・11項目・塩分）を悪くする手は採らない
 function balPass(res, toPlans, strict) {
@@ -6516,8 +6518,8 @@ function microFill(res, toPlans) {
   const SG = ["8d87b14da90d4a0e", "single0cheese001", "single0tofu00001", "single0edamame1", "single0broccol1", "single0onyasai1", "single0minitom01", "single0mikan0001", "single0natto0001", "single0nori00001", "single0soymilk01"].map(R).filter(Boolean);
   const CAP = { "牛乳": 3, "納豆": 2 }, capOf = r => CAP[r.title] || 3, morningOnly = r => /^(牛乳|納豆|豆乳)$/.test(r.title);
   const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId)), T1 = nutTarget(1);
-  const sides = recipeBook().filter(r => bookOf(r) && kindOf(r) === "副菜" && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && (n => n && n.salt < 2)(recipeNut(r)))
-    .map(r => ({ r, d: (n => MICRO.reduce((t, k) => t + Math.min(1, n[k] / (T1[k] / 3)), 0))(recipeNut(r)) })).filter(o => o.d > 3.5).sort((a, b) => b.d - a.d).slice(0, 25).map(o => o.r);
+  const sides = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && !isSauce(r) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && (n => n && n.salt < 2)(recipeNut(r)))
+    .map(r => ({ r, d: (n => MICRO.reduce((t, k) => t + Math.min(1, n[k] / (T1[k] / 3)), 0))(recipeNut(r)) })).filter(o => o.d > 3.5).sort((a, b) => b.d - a.d).slice(0, 40).map(o => o.r);
   const wkN = (d, r, PP) => { const wd = weekDays(weekStartOf(d)); return new Set(PP.filter(p => p.recipeId === r.id && wd.includes(p.date)).map(p => p.date + p.meal)).size; };
   for (const d of days) {
     if (Date.now() - t0 > 15000) break;
@@ -6538,7 +6540,17 @@ function microFill(res, toPlans) {
           if (ok) { bs = s2; best = { m, r }; }
         }
       }
-      if (!best) break;
+      // 2026-12-03: 足せないときは、その日の昼・夜の副菜・汁物（作り置きの分も一緒に）を、栄養の多い物に替える
+      if (!best) { const t1 = Date.now(); let bw = null;
+        for (const x of meals.filter(y => y.date === d && !y.leftover && /^(昼|夜)$/.test(y.meal) && (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)) && !/漬|ピクルス/.test(q.title))(R(y.recipe_id)))) {
+          const rows = [x, ...meals.filter(y => y.leftover && y.recipe_id === x.recipe_id && y.date > x.date && y.date <= shiftDay(x.date, 2))], ds = [...new Set(rows.map(y => y.date))], old = rows.map(y => [y, y.recipe_id, y.dish]);
+          const lk = P2 => ds.reduce((t, dd) => t + microLack(dd, P2), 0), oth = P2 => ds.reduce((t, dd) => t + likeOnDay(dd, P2).length + saltHigh(dd, P2).length + nutShort(P2, [dd]).short.length, 0) + balN(P2, ds);
+          const l0 = lk(PP), o0 = oth(PP); let lim = bw ? bw.v : l0 - .03;
+          for (const r of sides) { if (Date.now() - t1 > 4000) break; if (meals.some(y => y.recipe_id === r.id) || !rows.every(y => slotFit(y.date, y.meal, r) && !meatClash(y.date, y.meal, r, meals, y))) continue;
+            rows.forEach(y => { y.recipe_id = r.id; y.dish = r.title; }); const P2 = P(), v = lk(P2);
+            if (v < lim && oth(P2) <= o0) { lim = v; bw = { v, rows, r }; }
+            old.forEach(([y, id, dd]) => { y.recipe_id = id; y.dish = dd; }); } }
+        if (!bw) break; bw.rows.forEach(y => { y.recipe_id = bw.r.id; y.dish = bw.r.title; }); continue; }
       meals.push({ date: d, meal: best.m, dish: best.r.title, people: 2, who: 0, leftover: false, recipe_id: best.r.id }); if (bookOf(best.r)) sideDone.set(d, (sideDone.get(d) || 0) + 1);
     }
   }
