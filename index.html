@@ -6379,7 +6379,7 @@ const PROT_K = [["鮭", "魚", /鮭|サケ|ザケ|さけ|サーモン|しゃけ/
   ["卵", "卵", /卵|たまご|タマゴ|玉子|うずら|オムレツ|エッグ/], ["豆腐", "大豆", /豆腐|厚揚げ|生揚げ|がんも/], ["油揚げ", "大豆", /油揚げ|油あげ/], ["納豆", "大豆", /納豆/], ["大豆", "大豆", /大豆|おから|豆乳/]];
 const PROTC_ = new Map();
 const protOf = r => { if (!r) return null; if (PROTC_.has(r.id)) return PROTC_.get(r.id);
-  const pick = t => { let b = null; PROT_K.forEach(([k, c, re]) => { const m = String(t).match(re); if (m && (!b || m.index < b.i)) b = { k, c, i: m.index }; }); return b; };
+  const pick = t => { let b = null; t = String(t).replace(/[（(]?(卵|たまご|玉子)(なし|無し|不使用)[)）]?/g, ""); PROT_K.forEach(([k, c, re]) => { const m = String(t).match(re); if (m && (!b || m.index < b.i)) b = { k, c, i: m.index }; }); return b; };
   let v = pick(r.title);
   if (!v) for (const i of ingsOf(r)) { const n = normName(i.name) || i.name; if (isSeasN(n) || /スープの素|顆粒|だし/.test(n)) continue; const b = pick(n); if (b) { v = b; break; } }
   v = v ? { k: v.k, c: v.c } : null; PROTC_.set(r.id, v); return v; };
