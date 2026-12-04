@@ -3335,7 +3335,8 @@ function openRules() {
       "新しい調味料は買わない。在庫に無い調味料（使わなくてもよい物は除く）が要る料理は選ばない",
       "栄養・バランスの決まりを守った中で、買う物の金額が一番安くなるように組む（副菜・汁物を夜2品・昼1品まで減らす、量を1人前に戻す、同じ種類の安い料理に替える）",
       "そのまま食べる物は、栄養が足りないときか、料理より安いときに入れる。ただし1日2つまで（牛乳か豆乳で1つ、果物か乳製品でもう1つ。朝のたんぱく質のおかずの納豆・冷ややっこなどは数えない）",
-      "朝は「主食＋たんぱく質のおかず」。夜は「主食＋主菜＋副菜＋汁物か副菜をもう1品」（丼・カレーなど主食が入る料理は主菜を兼ねる）",
+      "朝は「主食＋たんぱく質のおかず」。昼は「主食＋主菜（作り置きでよい）＋副菜か汁物1品」（副菜・汁物は1品まで）。夜は「主食＋主菜＋副菜＋汁物か副菜をもう1品」（丼・カレーなど主食が入る料理は主菜を兼ねる）",
+      `野菜は定番（もやし・キャベツ・白菜・大根・にんじん・玉ねぎ・じゃがいも・きのこ・ねぎ・小松菜・豆苗・ピーマン・にら）を中心にする。定番以外の野菜（ほうれん草・ブロッコリー・かぼちゃ・トマトなど）は、週（月〜日）に${VEG_OTHER_MAX}種類まで（薬味・飾り・少しだけ使う物は数えない）`,
       "1皿の量は、1人前の0.8〜1.2倍まで。余りそうな物は、量を増やさずに、それを使う別の料理で使い切る",
       "主菜（昼・夜）は、肉・魚・卵・大豆（豆腐など）を、週（月〜日）にそれぞれ2回以上。同じ食材（鮭・さば・鶏むね・豚など）は週2回まで（作り置きを食べる回も数える）",
       "野菜の色: 1日に、緑（小松菜・ブロッコリーなど）、赤や橙（にんじん・トマト・かぼちゃなど）、白や茶（大根・きのこ・玉ねぎ・キャベツなど）の野菜を、それぞれ1つ以上使う（薬味・飾りは数えない）",
@@ -3363,7 +3364,7 @@ function openRules() {
       "にんにく・しょうがの「かけ」、魚の「切れ・尾」、卵の「個」など、半端に分けられない物は1つ単位に切り上げる",
     ]],
     ["⚖ 許容値", [
-      `栄養は、2人とも毎日、カロリー・たんぱく質が目標の${tolNut()}%以上、食物繊維・カルシウム・鉄・ビタミンA・B1・B2・Cが目標の${MICRO_TOL}%以上。足りない日は、副菜・汁物を栄養の多い物に替えるか足す（夜の副菜・汁物は3品まで）。そのまま食べる物は、上の「1日2つまで」の中で足す`,
+      `栄養は、2人とも毎日、カロリー・たんぱく質が目標の${tolNut()}%以上。食物繊維・カルシウム・鉄・ビタミンA・B1・B2・Cは、週（月〜日）の平均で目標の${MICRO_TOL}%以上（1日ごとでなくてよい）。足りない週は、副菜・汁物を栄養の多い物に替えるか足す（夜の副菜・汁物は3品まで）。そのまま食べる物は、上の「1日2つまで」の中で足す`,
       `食塩は、2人とも毎日、目標（食事摂取基準の目標量）の${SALT_MAX}%以内。多い日は、塩分の多い料理を、同じ種類で塩分の少ない料理に替える`,
       `買う物は、お店でふつうに売っている量（大根1本・玉ねぎ3個・にんじん3本・ひき肉250g・鮭2切れなど。在庫タブの「売っている単位」で変えられる）で買い、献立全体（余った物は次の期間に使う）で、値段で見て${USE_MIN}%以上を使い切る（粉・乾物・缶・冷凍・調味料など長くもつ物は除く）。余りそうな物は、それを使う料理の分量を増やすか、それを使う副菜・そのまま食べる物を足すか、それを使う料理に替える`,
       `予算は${tolBud()}%まで（どうしても無理なときだけ${BUD_MAX}%まで）`,
@@ -3390,7 +3391,7 @@ function openRules() {
       `1か月の食費の予算は全体で ${monthBudget().toLocaleString()}円（材料・米・調味料の区切りは無い）`,
       `材料は1日約${perDayOf(today())}円が目安（朝2割・昼4割・夜4割。外食・なしの枠の分は使わない）`,
       "材料の目安は、食費の全体から米・調味料の見込み（買った記録の1か月分）を除いて出す",
-      "予算は目安。栄養（カロリー・たんぱく質が目標の90%以上、食物繊維・カルシウム・鉄・ビタミンが80%以上）は必ず守り、その中で、なるべく安い食材・少ない種類で、買った物と在庫を使い切るように組む",
+      "予算は目安。栄養（カロリー・たんぱく質が目標の90%以上、食物繊維・カルシウム・鉄・ビタミンが週の平均で80%以上）は必ず守り、その中で、なるべく安い食材・少ない種類で、買った物と在庫を使い切るように組む",
       "前の月までに予算をこえた分・余った分は、次の3か月に3分の1ずつ分けて、その月の予算から引く・足す",
     ]],
     ["🤖 献立を手で直すとき（AI・人）", [
@@ -6324,9 +6325,15 @@ function nutFill(res, toPlans) {
 //   夜に本の副菜（小松菜・ほうれん草など栄養の多い物）を1品足す。足りない分が一番減る物から選ぶ。塩分とカロリーをこえすぎる物は選ばない
 // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミンは80%以上（本人の決定「細かい栄養は80%」。カロリー・たんぱく質は tolNut()% のまま）
 const MICRO_TOL = 80;
-const microLack = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), T = nutTarget(i), tol = MICRO_TOL / 100 + .03; let s = 0;   // 少しゆとりを見て93%を目指す
-  MICRO.forEach(k => { if (T[k]) s += Math.max(0, tol - n[k] / T[k]); }); return t + s + Math.max(0, n.salt / T.salt - 1) * 2 + Math.max(0, n.kcal / T.kcal - 1.25) * 3; }, 0);
-const microShort = (d, P) => [1, 2].flatMap(i => { const n = nut11(d, i, P), T = nutTarget(i); return MICRO.filter(k => T[k] && n[k] / T[k] * 100 < MICRO_TOL - .5).map(k => ({ i, k, pc: Math.round(n[k] / T[k] * 100) })); });
+// 2026-12-04: 食物繊維・カルシウム・鉄・ビタミンは、1日ごとではなく週（月〜日）の平均で見る（本人の決定「節約。3つ全部」）。
+//   献立のある日だけで平均する（献立がまだ無い日は数えない）。カロリー・たんぱく質・食塩は今までどおり1日ごと
+const MICW_ = new WeakMap();
+const microWeekNut = (d, i, P) => { const PP = P || S.plans; let c = MICW_.get(PP); if (!c) { c = new Map(); MICW_.set(PP, c); } const mo = monOf(d), key = mo + "|" + i; if (c.has(key)) return c.get(key);
+  const ds = Array.from({ length: 7 }, (_, j) => shiftDay(mo, j)).filter(x => PP.some(p => p.date === x && !isOut(p) && !isSik(p))), t = {};
+  (ds.length ? ds : [d]).forEach(x => { const n = nut11(x, i, PP); MICRO.forEach(k => { t[k] = (t[k] || 0) + (n[k] || 0) / (ds.length || 1); }); }); c.set(key, t); return t; };
+const microLack = (d, P) => [1, 2].reduce((t, i) => { const n = nut11(d, i, P), w = microWeekNut(d, i, P), T = nutTarget(i), tol = MICRO_TOL / 100 + .03; let s = 0;   // 少しゆとりを見て93%を目指す
+  MICRO.forEach(k => { if (T[k]) s += Math.max(0, tol - w[k] / T[k]); }); return t + s + Math.max(0, n.salt / T.salt - 1) * 2 + Math.max(0, n.kcal / T.kcal - 1.25) * 3; }, 0);
+const microShort = (d, P) => [1, 2].flatMap(i => { const n = microWeekNut(d, i, P), T = nutTarget(i); return MICRO.filter(k => T[k] && n[k] / T[k] * 100 < MICRO_TOL - .5).map(k => ({ i, k, pc: Math.round(n[k] / T[k] * 100) })); });
 // 2026-12-03: 塩分を減らす（本人の決定「塩分も直して」）。2人とも、1日の食塩が目標（食事摂取基準の目標量）の110%以内にする。
 //   塩分の多い料理から、同じ種類（主菜・副菜・主食など）で塩分の少ない料理に入れ替える（単品や、副菜が2品以上ある時の副菜は外すことも試す）。作り置きの分も一緒に替える。
 //   栄養（カロリー・たんぱく質・11項目）が足りなくなる入れ替え、似た料理・枠の決まり・希望を崩す入れ替えはしない
@@ -6381,6 +6388,8 @@ function balDay(d, P) {
   if (pm.length && !outM("夜")) { const sides = pm.filter(x => /^(副菜|汁物)$/.test(kindOf(x.r)) && !isSingleR(x.r)).length;
     if (!pm.some(x => kindOf(x.r) === "主食")) out.push("夜に主食が無い"); if (!pm.some(x => mainLike(x.r))) out.push("夜に主菜が無い"); if (sides < 2) out.push(`夜の副菜・汁物が${sides}品（2品にする）`);
     const pd = pm.filter(x => protDish(x.r)); if (pd.length > PM_PROT_MAX) out.push(`夜のたんぱく質のおかずが${pd.length}品（${pd.map(x => x.r.title).join("・")}。${PM_PROT_MAX}品まで）`); }
+  // 2026-12-04: 昼は「主食＋主菜（作り置きでよい）＋副菜か汁物1品」（本人の決定「節約。3つ全部」）
+  const lm = of("昼"); if (lm.length && !outM("昼")) { const ls = lm.filter(x => /^(副菜|汁物)$/.test(kindOf(x.r)) && !isSingleR(x.r)).length; if (ls > 1) out.push(`昼の副菜・汁物が${ls}品（1品まで）`); }
   // ② 単品
   const sg = L.filter(x => isSingleR(x.r) && x !== mp), dr = sg.filter(x => BAL_DRINK.test(x.r.title)), fd = sg.filter(x => !BAL_DRINK.test(x.r.title) && BAL_FD.test(x.r.title));
   dr.slice(1).forEach(x => out.push(`飲み物の単品が2つ目（${x.r.title}）`)); fd.slice(1).forEach(x => out.push(`果物・乳製品の単品が2つ目（${x.r.title}）`));
@@ -6394,6 +6403,16 @@ function balDay(d, P) {
   ["昼", "夜"].forEach(m => { if (of(m).every(x => isLo(x.p) || kindOf(x.r) === "主食")) return; const hs = of(m).filter(x => !isSingleR(x.r) && kindOf(x.r) !== "汁物").map(x => tagsOf(x.r).how); [["炒める", "炒め物"], ["煮る", "煮物"]].forEach(([h, l]) => { if (hs.filter(y => y === h).length >= 2) out.push(`${MEAL_LABEL[m] || m}に${l}が2品`); }); });
   return out;
 }
+// 2026-12-04: 野菜は定番（安くていつも売っている物）を中心にし、定番以外の野菜は週（月〜日）に${VEG_OTHER_MAX}種類まで（本人の決定「節約。3つ全部」）。
+//   緑の野菜を毎日入れる決まりがあるので、安い緑の野菜（小松菜・豆苗・ピーマン・にら・小ねぎ）も定番に入れる。薬味・飾り・少しだけ使う物は数えない。作った日（作り置きを食べる日ではなく）で数える
+const VEG_BASE = /もやし|キャベツ|白菜|大根|だいこん|にんじん|人参|ニンジン|玉ねぎ|たまねぎ|玉葱|じゃがいも|じゃが芋|ジャガイモ|しめじ|しいたけ|椎茸|えのき|エリンギ|まいたけ|舞茸|マッシュルーム|きのこ|なめこ|長ねぎ|^ねぎ|白ねぎ|小ねぎ|万能ねぎ|青ねぎ|細ねぎ|小松菜|豆苗|ピーマン|にら|ニラ/;
+const VEG_OTHER_MAX = 3;
+const vegOther = (ds, P) => { const set = new Set(), seen = new Set();
+  P.filter(p => ds.includes(p.date) && !isOut(p) && !isSik(p) && !isLo(p)).forEach(p => { if (seen.has(p.recipeId)) return; seen.add(p.recipeId); const r = recipeOf(p.recipeId); if (!r) return;
+    ingsOf(r).forEach(i => { const n = normName(i.name) || i.name, a = String(i.amount || "").trim();
+      if (isSeasN(n) || /ケチャップ|ソース|ジュース|ドレッシング|粉|パウダー|エキス|スープの素|にんにく|しょうが|生姜|大葉|青じそ|三つ葉|みつば|パセリ/.test(n) || isOptIng(i.name, a, false) || smallAmt(a) || VEG_BASE.test(n)) return;
+      for (const [, re] of VEG_COL) { const m = n.match(re); if (m) { set.add(m[0].replace(/ほうれんそう|ホウレンソウ/, "ほうれん草")); break; } } }); });
+  return [...set]; };
 // 週（月〜日）の決まり。n は足りない・多すぎる回数の合計（組み直しの良し悪しに使う）
 function balWeek(mon, P) {
   const ds = Array.from({ length: 7 }, (_, i) => shiftDay(mon, i)), cnt = {}, key = {}, fry = new Set(), seen = new Set();
@@ -6404,6 +6423,7 @@ function balWeek(mon, P) {
   if (full) ["肉", "魚", "卵", "大豆"].forEach(c => { const v = cnt[c] || 0; if (v < PROT_MIN) { n += PROT_MIN - v; msgs.push(`${fmtDay(mon)}からの週の主菜で${c}が${v}回（${PROT_MIN}回以上）`); } });
   Object.entries(key).forEach(([k, v]) => { if (v > PROT_KEY_MAX) { n += v - PROT_KEY_MAX; msgs.push(`${fmtDay(mon)}からの週の主菜で${k}が${v}回（${PROT_KEY_MAX}回まで）`); } });
   if (fry.size > FRY_MAX) { n += fry.size - FRY_MAX; msgs.push(`${fmtDay(mon)}からの週の揚げ物が${fry.size}回（${FRY_MAX}回まで）`); }
+  const ov = vegOther(ds, P); if (ov.length > VEG_OTHER_MAX) { n += ov.length - VEG_OTHER_MAX; msgs.push(`${fmtDay(mon)}からの週に定番以外の野菜が${ov.length}種類（${ov.join("・")}。${VEG_OTHER_MAX}種類まで）`); }
   return { n, msgs };
 }
 const balN = (P, ds) => { if (!ds.length) return 0; const s = [...ds].sort(), lo = shiftDay(s[0], -7), hi = shiftDay(s[s.length - 1], 7), Q = P.filter(p => p.date >= lo && p.date <= hi);   // 見る日の前後だけにしてから数える（速くする）
@@ -7314,7 +7334,7 @@ function weekCheck(ws, plans) {
   try { live.filter(d => d > t).forEach(d => { const l = saltHigh(d, P); if (l.length) add("ng", "塩分", `${fmtDay(d)}の食塩が目標の${Math.max(...l.map(x => x.pc))}%（${SALT_MAX}%まで）`); }); } catch (e) {}
   // 2026-12-03: 食物繊維・カルシウム・鉄・ビタミン（A・B1・B2・C）も、2人とも目標の MICRO_TOL%（80%）以上
   try { const NL = { fib: "食物繊維", ca: "カルシウム", fe: "鉄", va: "ビタミンA", b1: "ビタミンB1", b2: "ビタミンB2", vc: "ビタミンC" };
-    live.filter(d => d > t).forEach(d => { const l = microShort(d, P); if (l.length) add("ng", "栄養", `${fmtDay(d)}の${[...new Set(l.map(x => NL[x.k] + x.pc + "%"))].join("・")}が目標より少ない`); }); } catch (e) {}
+    [...new Set(live.filter(d => d > t).map(monOf))].forEach(mo => { const l = microShort(mo, P); if (l.length) add("ng", "栄養", `${fmtDay(mo)}からの週の平均で${[...new Set(l.map(x => NL[x.k] + x.pc + "%"))].join("・")}が目標より少ない`); }); } catch (e) {}
   // 予算: 100%以内。どうしても無理なときだけ110%まで
   const isOff = (d, m) => { const l = P.filter(p => p.date === d && p.meal === m); return !l.length || l.every(isOut); };
   const lim = budgetFor(days, isOff), cost = Math.round(P.filter(p => p.date >= days[0] && p.date <= we && !isOut(p) && !isSik(p)).reduce((s, p) => { const r = recipeOf(p.recipeId); return s + (r ? recipeYen(r) * (+p.people || 2) : 0); }, 0));
