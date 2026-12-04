@@ -1082,6 +1082,7 @@ const today = () => ymd(new Date(Date.now() - 3 * 3600e3));
 // 2026-12-03: 日付ずらし・名前の整え（normName・kanaN）は同じ入力なら同じ結果なので、覚えて使い回す（献立を組むときに数十万回呼ばれていた）
 const normName_M = new Map(), kanaN_M = new Map(), shiftDay_M = new Map();
 const shiftDay0 = (ds, n) => { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
+const REPEAT_D = 3;   // 2026-12-04: 3日以内に作った料理は選ばない（安い定番は同じ週にくり返してよい）
 const shiftDay = (ds, n) => { if (typeof ds !== "string") return shiftDay0(ds, n); const k = ds + "|" + n; let v = shiftDay_M.get(k); if (v === undefined) { v = shiftDay0(ds, n); if (shiftDay_M.size > 50000) shiftDay_M.clear(); shiftDay_M.set(k, v); } return v; };
 const fmtDay = ds => { const d = new Date(ds + "T00:00:00"); return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）`; };
 // 0〜3時は前の日の続きなので「25:30」のように数える
@@ -3338,7 +3339,7 @@ function openRules() {
       "朝は「主食＋たんぱく質のおかず」。昼は「主食＋主菜（作り置きでよい）＋副菜か汁物1品」（副菜・汁物は1品まで）。夜は「主食＋主菜＋副菜＋汁物か副菜をもう1品」（丼・カレーなど主食が入る料理は主菜を兼ねる）",
       `野菜は定番（もやし・キャベツ・白菜・大根・にんじん・玉ねぎ・じゃがいも・きのこ・ねぎ・小松菜・豆苗・ピーマン・にら）を中心にする。定番以外の野菜（ほうれん草・ブロッコリー・かぼちゃ・トマトなど）は、週（月〜日）に${VEG_OTHER_MAX}種類まで（薬味・飾り・少しだけ使う物は数えない）`,
       "1皿の量は、1人前の0.8〜1.2倍まで。余りそうな物は、量を増やさずに、それを使う別の料理で使い切る",
-      "主菜（昼・夜）は、肉・魚・卵・大豆（豆腐など）を、週（月〜日）にそれぞれ2回以上。同じ食材（鮭・さば・鶏むね・豚など）は週2回まで（作り置きを食べる回も数える）",
+      "主菜（昼・夜）は、鶏むね・豚こま・ひき肉・卵・豆腐・さば缶など安い定番を中心にくり返す。週（月〜日）に肉・卵・大豆（豆腐など）はそれぞれ2回以上、魚は1回以上（さば缶・ツナ缶でもよい）。同じ食材は週2回まで、安い定番（鶏むね・豚・ひき肉・卵・豆腐・さば・ツナ）は週3回まで（作り置きを食べる回も数える）",
       "野菜の色: 1日に、緑（小松菜・ブロッコリーなど）、赤や橙（にんじん・トマト・かぼちゃなど）、白や茶（大根・きのこ・玉ねぎ・キャベツなど）の野菜を、それぞれ1つ以上使う（薬味・飾りは数えない）",
       "1食の中で、炒め物どうし・煮物どうしにしない（汁物は除く）。揚げ物は週2回まで",
       "夜のたんぱく質のおかず（肉・魚・卵・大豆を使い、1人分のたんぱく質が6g以上の料理。主食は除く）は2品まで",
@@ -3355,7 +3356,7 @@ function openRules() {
       "火を使う食材（鮭1切れなど）が1つだけのときは、2人で分ける料理に使うか、買い足して2人分にする",
       "「簡単」の枠は火を使わない（レンジ・トースターはOK）",
       "朝は火も包丁もほぼ使わない（しそ・ねぎなどの薬味を刻む程度はOK）",
-      "7日以内に作った料理は選ばない（ほかに合う料理がどうしても無いときだけ）",
+      "3日以内に作った料理は選ばない（ほかに合う料理がどうしても無いときだけ）。安い定番の料理は、同じ週にくり返してよい",
       "同じ日と、続く日（前の日・次の日）に、似た料理を入れない（主な材料・種類・火を使うかが同じ物。例: 昼にキャロットラペなら、その日の夜と次の日ににんじんサラダは入れない）。作り置きを次の日に食べるのはよい。手で入れたときは、献立と枠の画面に「似た料理あり」と出る",
       "出番の少ない材料（その料理専用の物）は買わない",
       "枠の表示（簡単・レシピ・作り置き）は中身に合わせる",
@@ -5411,7 +5412,7 @@ const rates = () => { try { return JSON.parse(SET("レシピ評価") || "{}") ||
 // AIに渡す評価: 「また食べたい」は、最近2週間に出ていない物から毎回数品だけ無作為に選んで候補として渡す（同じ料理ばかりにならないように）。
 // 「いまいち」は、そのレシピの作り方だけを避ける（同じ食材・似た料理は避けない）
 function rateText() {
-  const Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D)).map(p => p.recipeId));
   const good = Object.keys(Rt).filter(id => Rt[id] === "good" && !recent.has(id)).map(recipeOf).filter(okRecipe).sort(() => Math.random() - .5).slice(0, 6);
   const bad = Object.keys(Rt).filter(id => Rt[id] === "bad").map(recipeOf).filter(Boolean);
   return (good.length ? `■家族が「また食べたい」と言ったレシピ（使ってもよい候補の一部。使うときは recipe_id を書く。この中から使うのは期間全体で2品くらいまでにし、ほかは新しい料理やほかのレシピにする。同じ料理ばかりにしない）\n${good.map(r => `- id=${r.id}｜${r.title}`).join("\n")}\n` : "")
@@ -5855,7 +5856,7 @@ function rulePlan(tg, keepPlans, opt) {
   const styles = new Set(), used = new Set(), stockUse = new Map(), toBuy = new Map(), dayMains = new Map(), dayPC = new Map(), dayFl = new Map(), cuCount = {}, cooked = [], meals = [];
   // 2026-11-30: 前から決まっている献立（前の週の夜・作り置きを食べる昼など）の主な食材も、似た料理を避ける判断に入れる（作り置きの豆もやしのナムルと、同じ日の夜にもやしと卵の炒めもの、になっていた）
   const regDay = (d, x) => { if (!x) return; if (x.main) dayMains.set(d, (dayMains.get(d) || []).concat(x.main)); if (x.kind === "主菜" && x.pc) dayPC.set(d, (dayPC.get(d) || []).concat(x.pc)); };
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(t0, -14) && !isLo(p)).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(t0, -REPEAT_D) && !isLo(p)).map(p => p.recipeId));
   keepPlans.filter(p => p.date >= t0 && !isLo(p)).forEach(p => used.add(p.recipeId));
   // 料理名の呼び名（「豚薄切り肉のしょうが焼き」→「しょうが焼き」）
   const coreT = t => "T:" + String(t).replace(/[（(].*?[）)]/g, "").replace(/豚|牛|鶏|合いびき|ひき|薄切り|切り落とし|こま切れ|こま|ロース|肩|もも|むね|胸|バラ|肉|の|と|風|簡単|基本/g, "");
@@ -6264,7 +6265,7 @@ function rulePlanU(tg, keepPlans, opt) {
 // 2026-12-03: 期限が近いのに使われずに残る在庫（ほうれん草・なすなど）を、副菜・汁物の入れ替えで使い切る。
 //   ふだん買わない物を新しく買わない・捨てる物を増やさない・似た料理を増やさない入れ替えだけを採る
 function useUpStock(res, toPlans) {
-  const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D)).map(p => p.recipeId));
   const end = meals.reduce((m, x) => x.date > m ? x.date : m, today()), days = [...new Set(meals.map(x => x.date))];
   const simN = P => days.reduce((t, d) => t + likeOnDay(d, P).length, 0), isSide = r => r && bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r));
   let P0 = toPlans({ meals }), sg = buyStockSig(P0), w = wasteRaw(P0, end).length, sim = simN(P0);
@@ -6309,7 +6310,7 @@ function nutFill(res, toPlans) {
   const add = (d, m, r, mx) => { if (!r || !meals.some(x => x.date === d && x.meal === m) || meals.some(x => x.date === d && x.meal === m && x.recipe_id === r.id) || (mx && wkN(d, r) >= mx)) return false;
     const b0 = balN(P(), [d]); meals.push({ date: d, meal: m, dish: r.title, people: 2, who: 0, leftover: false, recipe_id: r.id }); if (balN(P(), [d]) > b0) { meals.pop(); return false; } return true; };
   // 2026-12-03: 単品を足せないときは、夜（か昼）に本の副菜・汁物を1品足す（バランスの決まり: 夜の副菜・汁物は3品まで）
-  const Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId));
+  const Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D) && p.date < (days[0] || today())).map(p => p.recipeId));
   const sidePool = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r) && (n => n && n.salt < 2)(recipeNut(r)));
   const addSide = (d, key) => { const g0 = gap(d), b0 = balN(P(), [d]), like0 = likeOnDay(d, P()).length; let best = null;
     for (const m of ["夜", "昼"]) { const here = meals.filter(x => x.date === d && x.meal === m); if (!here.length || here.every(x => x.leftover) || here.filter(x => (q => q && bookOf(q) && /^(副菜|汁物)$/.test(kindOf(q)))(R(x.recipe_id))).length >= 3) continue;
@@ -6358,10 +6359,12 @@ const saltHigh = (d, P) => [1, 2].map(i => { const n = nut11(d, i, P), T = nutTa
 //   ① 朝は主食＋たんぱく質のおかず。夜は主食＋主菜＋副菜＋汁物か副菜をもう1品（丼・カレーなど主菜を兼ねる主食はよい）
 //   ② 単品（そのまま食べる物。朝のたんぱく質のおかず1つは除く）は1日2つまで。牛乳・豆乳で1つ、果物か乳製品でもう1つ
 //   ③ 1皿の量は1人前の0.8〜1.2倍
-//   ④ 主菜（昼・夜）は、肉・魚・卵・大豆を週（月〜日）にそれぞれ2回以上。同じ食材（鮭・鶏むねなど）は週2回まで
+//   ④ 主菜（昼・夜）は、肉・卵・大豆を週（月〜日）にそれぞれ2回以上、魚は1回以上。同じ食材は週2回まで（安い定番は3回まで）
 //   ⑤ 野菜の色: 1日に、緑・赤や橙・白や茶の野菜をそれぞれ1つ以上
 //   ⑥ 1食の中で、炒め物どうし・煮物どうしを重ねない（汁物は除く）。揚げ物は週2回まで
 const PORT_MIN = .8, PORT_MAX = 1.2, FRY_MAX = 2, PROT_MIN = 2, PROT_KEY_MAX = 2, PM_PROT_MAX = 2;
+// 2026-12-04: 魚は週1回以上（さば缶なども可）。安い定番（鶏むね・豚・ひき肉・卵・豆腐・さば・ツナ）は週3回まで
+const protMin = c => c === "魚" ? 1 : PROT_MIN, CHEAP_KEY = /^(鶏むね|豚|ひき肉|卵|豆腐|さば|ツナ)$/, keyMax = k => CHEAP_KEY.test(k) ? 3 : PROT_KEY_MAX;
 // 2026-12-03: 夜のたんぱく質のおかずは2品まで（本人の決定）。肉・魚・卵・大豆を使い、1人分のたんぱく質が6g以上の料理（主食は除く）
 const protDish = r => !!r && kindOf(r) !== "主食" && !!protOf(r) && (+r.p || 0) >= 6;
 const BAL_DRINK = /^(牛乳|豆乳)/;
@@ -6429,8 +6432,8 @@ function balWeek(mon, P) {
     if (mainLike(r)) { const pr = protOf(r); if (pr) { cnt[pr.c] = (cnt[pr.c] || 0) + 1; key[pr.k] = (key[pr.k] || 0) + 1; } }
     if (tagsOf(r).how === "揚げる") fry.add(p.date + p.meal); });
   const msgs = [], full = ds.every(d => P.some(p => p.date === d && p.meal === "夜")); let n = 0;
-  if (full) ["肉", "魚", "卵", "大豆"].forEach(c => { const v = cnt[c] || 0; if (v < PROT_MIN) { n += PROT_MIN - v; msgs.push(`${fmtDay(mon)}からの週の主菜で${c}が${v}回（${PROT_MIN}回以上）`); } });
-  Object.entries(key).forEach(([k, v]) => { if (v > PROT_KEY_MAX) { n += v - PROT_KEY_MAX; msgs.push(`${fmtDay(mon)}からの週の主菜で${k}が${v}回（${PROT_KEY_MAX}回まで）`); } });
+  if (full) ["肉", "魚", "卵", "大豆"].forEach(c => { const v = cnt[c] || 0, mn = protMin(c); if (v < mn) { n += mn - v; msgs.push(`${fmtDay(mon)}からの週の主菜で${c}が${v}回（${mn}回以上）`); } });
+  Object.entries(key).forEach(([k, v]) => { const mx = keyMax(k); if (v > mx) { n += v - mx; msgs.push(`${fmtDay(mon)}からの週の主菜で${k}が${v}回（${mx}回まで）`); } });
   if (fry.size > FRY_MAX) { n += fry.size - FRY_MAX; msgs.push(`${fmtDay(mon)}からの週の揚げ物が${fry.size}回（${FRY_MAX}回まで）`); }
   const ov = vegOther(ds, P); if (ov.length > VEG_OTHER_MAX) { n += ov.length - VEG_OTHER_MAX; msgs.push(`${fmtDay(mon)}からの週に定番以外の野菜が${ov.length}種類（${ov.join("・")}。${VEG_OTHER_MAX}種類まで）`); }
   return { n, msgs };
@@ -6445,7 +6448,7 @@ function balPass(res, toPlans, strict) {
   const end = days[days.length - 1];
   meals.forEach(x => { if (x.date <= today() || x.meal === "仕込み") return; const b = baseP(x), f = (+x.people || 2) / b;
     if (f > PORT_MAX + .01) x.people = Math.floor(b * PORT_MAX * 10) / 10; else if (f < PORT_MIN - .01) x.people = Math.ceil(b * PORT_MIN * 10) / 10; });
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < days[0]).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D) && p.date < days[0]).map(p => p.recipeId));
   const pool = recipeBook().filter(r => bookOf(r) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r) && /^(主菜|副菜|汁物)$/.test(kindOf(r)) && (n => !n || +n.salt < 3)(recipeNut(r)));
   const MP = ["single0natto0001", "single0tofu00001", "single0cheese001"].map(recipeOf).filter(Boolean);
   const keyOf = n => { const b = vegBase(n); return b ? b.name : kanaN(normName(n) || n); };
@@ -6482,10 +6485,10 @@ function balPass(res, toPlans, strict) {
     // 週: 主菜の食材を回す・揚げ物を減らす
     for (const mo of wk) { const wd = Array.from({ length: 7 }, (_, i) => shiftDay(mo, i)).filter(d => days.includes(d)), cnt = {}, kc = {};
       PP.filter(p => wd.includes(p.date) || (p.date >= mo && p.date <= shiftDay(mo, 6))).forEach(p => { const r = recipeOf(p.recipeId); if (r && /^(昼|夜)$/.test(p.meal) && mainLike(r)) { const pr = protOf(r); if (pr) { cnt[pr.c] = (cnt[pr.c] || 0) + 1; kc[pr.k] = (kc[pr.k] || 0) + 1; } } });
-      const need = ["肉", "魚", "卵", "大豆"].filter(c => (cnt[c] || 0) < PROT_MIN);
+      const need = ["肉", "魚", "卵", "大豆"].filter(c => (cnt[c] || 0) < protMin(c));
       meals.filter(y => wd.includes(y.date) && !y.leftover && /^(昼|夜)$/.test(y.meal)).forEach(x => { const r0 = recipeOf(x.recipe_id); if (!r0 || !bookOf(r0)) return; const k = kindOf(r0), p0 = protOf(r0);
-        if (k === "主菜" && p0 && ((cnt[p0.c] || 0) > PROT_MIN || (kc[p0.k] || 0) > PROT_KEY_MAX || tagsOf(r0).how === "揚げる"))
-          cand("主菜", r => { const pr = protOf(r); return pr && (need.includes(pr.c) || (kc[pr.k] || 0) < PROT_KEY_MAX && pr.k !== p0.k) && (kc[pr.k] || 0) < PROT_KEY_MAX && tagsOf(r).how !== "揚げる" && (+r.p || 0) >= (+r0.p || 0) * .7 && !/サラダ|マリネ|あえ|和え/.test(r.title); }).forEach(o => swapRows(x, o.r, -o.nn));
+        if (k === "主菜" && p0 && ((cnt[p0.c] || 0) > protMin(p0.c) || (kc[p0.k] || 0) > keyMax(p0.k) || tagsOf(r0).how === "揚げる"))
+          cand("主菜", r => { const pr = protOf(r); return pr && (need.includes(pr.c) || (kc[pr.k] || 0) < keyMax(pr.k) && pr.k !== p0.k) && (kc[pr.k] || 0) < keyMax(pr.k) && tagsOf(r).how !== "揚げる" && (+r.p || 0) >= (+r0.p || 0) * .7 && !/サラダ|マリネ|あえ|和え/.test(r.title); }).forEach(o => swapRows(x, o.r, -o.nn));
         else if (/^(副菜|汁物)$/.test(k) && tagsOf(r0).how === "揚げる") cand(k, r => tagsOf(r).how !== "揚げる").forEach(o => swapRows(x, o.r, -o.nn)); }); }
     // 評価: バランスが減る手のうち、似た料理・期限切れを増やさず（strict なら栄養も）、一番減る物
     let best = null; const c0 = {};
@@ -6511,7 +6514,7 @@ function cheapPass(res, toPlans, TL) {
   const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), P = () => toPlans({ meals }); TL = TL || 25000;
   const days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today()); if (!days.length) return res;
   const end = days[days.length - 1], per = PP => PP.filter(p => p.date > today() && p.status !== "作った" && !isOut(p));
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < days[0]).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D) && p.date < days[0]).map(p => p.recipeId));
   const pool = recipeBook().filter(r => bookOf(r) && /^(主菜|副菜|汁物)$/.test(kindOf(r)) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r) && (n => n && +n.salt < 2.5)(recipeNut(r)));
   const yen = new Map(pool.map(r => [r.id, recipeYen(r)])), yOf = r => yen.has(r.id) ? yen.get(r.id) : recipeYen(r);
   const keyOf = n => { const b = vegBase(n); return b ? b.name : kanaN(normName(n) || n); };
@@ -6555,7 +6558,7 @@ function cheapPass(res, toPlans, TL) {
 function saltCut(res, toPlans) {
   const t0 = Date.now(), TL = 25000, meals = res.meals.map(x => ({ ...x })), Rt = rates(), P = () => toPlans({ meals });
   const days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today());
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D) && p.date < (days[0] || today())).map(p => p.recipeId));
   const saltOf = r => (n => n ? +n.salt || 0 : 0)(recipeNut(r));
   const book = recipeBook().filter(r => bookOf(r) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r));
   const bad = (PP, ds) => ds.reduce((t, d) => t + nutShort(PP, [d]).short.length * 5 + microShort(d, PP).length * 2 + likeOnDay(d, PP).length * 5, 0) + balN(PP, ds) * 5;
@@ -6615,7 +6618,7 @@ function packUse(res, toPlans) {
   const days = [...new Set(meals.map(x => x.date))].sort().filter(d => d > today()); if (!days.length) return res;
   const d0 = days[0], per = PP => PP.filter(p => p.date > today() && p.status !== "作った");   // 余った物は次の期間に使えるので、明日からの献立全体で見る
   const score = PP => { const u = useRate(per(PP)); return { u, v: (u.W - u.U) + u.W * .03 }; };   // 余る金額＋買う額の3%
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < d0).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D) && p.date < d0).map(p => p.recipeId));
   const keyOf = n => { const b = vegBase(n); return b ? b.name : kanaN(normName(n) || n); };
   const SG = ["single0tofu00001", "single0broccol1", "single0minitom01", "single0natto0001", "8d87b14da90d4a0e", "fe982ea7e424445c", "single0cabbage1", "single0kyuuri01", "single0lettuce1", "single0onyasai1", "single0edamame1", "single0cheese001"].map(recipeOf).filter(Boolean);
   const pool = recipeBook().filter(r => bookOf(r) && /^(主菜|副菜|汁物)$/.test(kindOf(r)) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !isSauce(r)).concat(SG);
@@ -6671,7 +6674,7 @@ function microFill(res, toPlans) {
   const R = id => recipeOf(id), P = () => toPlans({ meals });
   const SG = ["8d87b14da90d4a0e", "single0cheese001", "single0tofu00001", "single0edamame1", "single0broccol1", "single0onyasai1", "single0minitom01", "single0mikan0001", "single0natto0001", "single0nori00001", "single0soymilk01"].map(R).filter(Boolean);
   const CAP = { "牛乳": 3, "納豆": 2 }, capOf = r => CAP[r.title] || 3, morningOnly = r => /^(牛乳|納豆|豆乳)$/.test(r.title);
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14) && p.date < (days[0] || today())).map(p => p.recipeId)), T1 = nutTarget(1);
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D) && p.date < (days[0] || today())).map(p => p.recipeId)), T1 = nutTarget(1);
   const sides = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && !isSauce(r) && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && (n => n && n.salt < 2)(recipeNut(r)))
     .map(r => ({ r, d: (n => MICRO.reduce((t, k) => t + Math.min(1, n[k] / (T1[k] / 3)), 0))(recipeNut(r)) })).filter(o => o.d > 3.5).sort((a, b) => b.d - a.d).slice(0, 40).map(o => o.r);
   const wkN = (d, r, PP) => { const wd = weekDays(weekStartOf(d)); return new Set(PP.filter(p => p.recipeId === r.id && wd.includes(p.date)).map(p => p.date + p.meal)).size; };
@@ -6730,7 +6733,7 @@ function buyStockSig0(plans) {
 const sigOk = (a, b) => b.n <= a.n && b.idle <= a.idle + 1e-6 && [...b.names].every(n => a.names.has(n) || COMMON_ING.test(n));
 function ruleRepair(res, keepPlans, opt, toPlans) {
   const t0 = Date.now(), meals = res.meals.map(x => ({ ...x })), Rt = rates(), lim = res.lim || Infinity, noBuy = new Set(opt.noBuyDays || []);
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D)).map(p => p.recipeId));
   const stockOnly = r => ingsOf(r).every(i => isSeasN(normName(i.name)) || isRice(i.name) || /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), false) || (m => m && hasQty(m))(matchStock(i.name)));
   const days = [...new Set(meals.map(x => x.date))].sort(), src = x => x.leftover ? (meals.filter(y => !y.leftover && y.recipe_id === x.recipe_id && y.date <= x.date).sort((a, b) => b.date.localeCompare(a.date))[0] || null) : x;
   const bad = () => { const P = toPlans({ meals }), out = new Set();
@@ -6756,7 +6759,7 @@ function ruleRepair(res, keepPlans, opt, toPlans) {
 }
 function nutOpt(res, keepPlans, opt, toPlans, wOf) {
   const t0 = Date.now(), noBuy = new Set(opt.noBuyDays || []), Rt = rates(), meals = res.meals.map(x => ({ ...x })), days = [...new Set(meals.map(x => x.date))].sort();
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D)).map(p => p.recipeId));
   const stockOnly = r => ingsOf(r).every(i => isSeasN(normName(i.name)) || isRice(i.name) || /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), false) || (m => m && hasQty(m))(matchStock(i.name)));
   const T = nutTarget(1), dens = r => { const n = recipeNut(r); return n ? MICRO.reduce((t, k) => t + Math.min(1, n[k] / (T[k] / 3)), 0) - Math.max(0, n.salt - 1.5) : 0; };
   const pool = recipeBook().filter(r => bookOf(r) && /^(副菜|汁物)$/.test(kindOf(r)) && (+r.kcal || 0) >= 15 && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !/(みそ|味噌|たれ|ダレ|ソース|ドレッシング|ペースト)$/.test(r.title) && !/漬|ピクルス/.test(r.title))
@@ -6817,7 +6820,7 @@ const usedCost = meals => meals.filter(x => x.meal !== "仕込み").reduce((t, x
 function fitBudget(res, keepPlans, opt) {
   const lim = res.lim; if (!lim) return res;
   const t0 = Date.now(), noBuy = new Set(opt.noBuyDays || []), Rt = rates(), meals = res.meals.map(x => ({ ...x }));
-  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D)).map(p => p.recipeId));
   const stockOnly = r => ingsOf(r).every(i => isSeasN(normName(i.name)) || isRice(i.name) || /^(水|湯|お湯)$/.test(normName(i.name)) || isOptIng(i.name, String(i.amount || ""), false) || (m => m && hasQty(m))(matchStock(i.name)));
   const pools = {}; ["主菜", "副菜", "汁物", "主食"].forEach(k => { pools[k] = recipeBook().filter(r => bookOf(r) && kindOf(r) === k && (+r.kcal || 0) > 0 && Rt[r.id] !== "bad" && !restDish(r) && !recent.has(r.id) && !/^白ごはん/.test(r.title) && !(k === "主菜" && /サラダ|マリネ|あえ|和え/.test(r.title)) && (+r.kcal || 0) >= 30 && !/(みそ|味噌|たれ|ダレ|ソース|ドレッシング|ペースト|ふりかけ)$/.test(r.title)).sort((a, b) => ryOf(a.id) - ryOf(b.id)).slice(0, 80); });
   //   入れ替えの選び方: 予算が下がる分（gain）から、買い物が増える分を引いた得が一番大きい物。期限切れで捨てる在庫が増える物は選ばない
@@ -6862,7 +6865,7 @@ function fitBudget(res, keepPlans, opt) {
 //   調味料を買うときは1本（約200円）で数える（ingYen は調味料を0円と見る）
 const shopCost = plans => shopItems(plans).reduce((t, i) => t + (isRice(i.name) ? 0 : isSeasN(normName(i.name)) ? 200 : ingYen(i.name, (i.buy || [])[0] || "")), 0);
 function costOpt(res, keepPlans, opt, toPlans, wOf) {
-  const t0 = Date.now(), noBuy = new Set(opt.noBuyDays || []), Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -14)).map(p => p.recipeId));
+  const t0 = Date.now(), noBuy = new Set(opt.noBuyDays || []), Rt = rates(), recent = new Set(S.plans.filter(p => p.date >= shiftDay(today(), -REPEAT_D)).map(p => p.recipeId));
   const meals = res.meals.map(x => ({ ...x }));
   const used = () => new Set(meals.map(x => x.recipe_id).concat(keepPlans.filter(p => p.date >= today()).map(p => p.recipeId)));
   const NB = nbList().map(x => x.n);
@@ -7328,9 +7331,9 @@ function weekCheck(ws, plans) {
   try { wasteRaw(P.filter(p => p.date >= t), we).forEach(x => add("ng", "使い切り", `${x.s.name} ${x.left}が期限（${fmtDay(x.s.exp)}）までに使い切れない`)); } catch (e) {}
   // 納豆は週2回・牛乳は週3回まで（朝）
   [["納豆", /^納豆$/, 2], ["牛乳", /^牛乳$/, 3]].forEach(([nm, re, mx]) => { const n = new Set(P.filter(p => p.date >= days[0] && p.date <= we && re.test(p.title)).map(p => p.date + p.meal)).size; if (n > mx) add("ng", nm, `${nm}が週${n}回（週${mx}回まで）`); });
-  // 7日以内に作った料理（ほかに合う料理がどうしても無いときだけ）
+  // 3日以内に作った料理（ほかに合う料理がどうしても無いときだけ）
   uniqPlans(fut.filter(p => !isLo(p) && !isOut(p) && !isSik(p))).forEach(p => { const r = recipeOf(p.recipeId); if (!r || !bookOf(r)) return;
-    const q = P.find(x => x.id !== p.id && x.recipeId === p.recipeId && !isLo(x) && x.date < p.date && x.date >= shiftDay(p.date, -7)); if (q) add("warn", "7日以内", `${dm(p.date, p.meal)}「${p.title}」は${fmtDay(q.date)}にも作った（7日以内）`); });
+    const q = P.find(x => x.id !== p.id && x.recipeId === p.recipeId && !isLo(x) && x.date < p.date && x.date >= shiftDay(p.date, -REPEAT_D)); if (q) add("warn", "3日以内", `${dm(p.date, p.meal)}「${p.title}」は${fmtDay(q.date)}にも作った（3日以内）`); });
   // 栄養（カロリー・たんぱく質が目標の${tolNut()}%以上）
   try { nutShort(P, live).short.forEach(x => add("ng", "栄養", `${fmtDay(x.d)}の栄養が目標より少ない（カロリー${x.pc}%・たんぱく質${x.pp}%）`)); } catch (e) {}
   // 2026-12-03: 買う物（長くもつ物・調味料は除く）は、売っている量で買って、値段で見て${USE_MIN}%以上を使う。この週から先の献立全体で見る（余った物は次の週に使える）
