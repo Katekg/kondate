@@ -6404,11 +6404,11 @@ function balDay(d, P) {
   return out;
 }
 // 2026-12-04: 野菜は定番（安くていつも売っている物）を中心にし、定番以外の野菜は週（月〜日）に${VEG_OTHER_MAX}種類まで（本人の決定「節約。3つ全部」）。
-//   緑の野菜を毎日入れる決まりがあるので、安い緑の野菜（小松菜・豆苗・ピーマン・にら・小ねぎ）も定番に入れる。薬味・飾り・少しだけ使う物は数えない。作った日（作り置きを食べる日ではなく）で数える
+//   緑の野菜を毎日入れる決まりがあるので、安い緑の野菜（小松菜・豆苗・ピーマン・にら・小ねぎ）も定番に入れる。薬味・飾り・少しだけ使う物は数えない。作った日（作り置きを食べる日ではなく）で数える。これから買う物を絞るための決まりなので、明日から先の日だけで数える
 const VEG_BASE = /もやし|キャベツ|白菜|大根|だいこん|にんじん|人参|ニンジン|玉ねぎ|たまねぎ|玉葱|じゃがいも|じゃが芋|ジャガイモ|しめじ|しいたけ|椎茸|えのき|エリンギ|まいたけ|舞茸|マッシュルーム|きのこ|なめこ|長ねぎ|^ねぎ|白ねぎ|小ねぎ|万能ねぎ|青ねぎ|細ねぎ|小松菜|豆苗|ピーマン|にら|ニラ/;
 const VEG_OTHER_MAX = 3;
 const vegOther = (ds, P) => { const set = new Set(), seen = new Set();
-  P.filter(p => ds.includes(p.date) && !isOut(p) && !isSik(p) && !isLo(p)).forEach(p => { if (seen.has(p.recipeId)) return; seen.add(p.recipeId); const r = recipeOf(p.recipeId); if (!r) return;
+  const t = today(); P.filter(p => ds.includes(p.date) && p.date > t && !isOut(p) && !isSik(p) && !isLo(p)).forEach(p => { if (seen.has(p.recipeId)) return; seen.add(p.recipeId); const r = recipeOf(p.recipeId); if (!r) return;
     ingsOf(r).forEach(i => { const n = normName(i.name) || i.name, a = String(i.amount || "").trim();
       if (isSeasN(n) || /ケチャップ|ソース|ジュース|ドレッシング|粉|パウダー|エキス|スープの素|にんにく|しょうが|生姜|大葉|青じそ|三つ葉|みつば|パセリ/.test(n) || isOptIng(i.name, a, false) || smallAmt(a) || VEG_BASE.test(n)) return;
       for (const [, re] of VEG_COL) { const m = n.match(re); if (m) { set.add(m[0].replace(/ほうれんそう|ホウレンソウ/, "ほうれん草")); break; } } }); });
