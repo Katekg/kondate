@@ -3360,6 +3360,7 @@ function openRules() {
       "「簡単」の枠は火を使わない（レンジ・トースターはOK）",
       "朝は火も包丁もほぼ使わない（しそ・ねぎなどの薬味を刻む程度はOK）",
       "3日以内に作った料理は選ばない（ほかに合う料理がどうしても無いときだけ）。安い定番の料理は、同じ週にくり返してよい",
+      "残り物は、その日までの7日以内に同じ料理を作る日がある物だけ（元の料理が無い残り物は入れない）",
       "同じ日と、続く日（前の日・次の日）に、似た料理を入れない（主な材料・種類・火を使うかが同じ物。例: 昼にキャロットラペなら、その日の夜と次の日ににんじんサラダは入れない）。作り置きを次の日に食べるのはよい。手で入れたときは、献立と枠の画面に「似た料理あり」と出る",
       "出番の少ない材料（その料理専用の物）は買わない",
       "枠の表示（簡単・レシピ・作り置き）は中身に合わせる",
@@ -7330,6 +7331,9 @@ function weekCheck(ws, plans) {
     else if (ST[p.date + "|" + p.meal] === "easy" && !isEasyRecipe(r)) add("ng", "簡単の枠", `${dm(p.date, p.meal)}「${p.title}」は火を使う（「簡単」の枠）`); });
   // 主食＋主菜＋副菜か汁物
   live.forEach(d => ["昼", "夜"].forEach(m => { const c = comboLack(d, m, P); if (c) add("ng", "組み合わせ", `${dm(d, m)}に${c.join("・")}が無い`); }));
+  // 2026-12-04: 残り物は、その日までの7日以内に同じ料理を作る日がある物だけ（献立を組み直した時に、元の料理だけが替わって残り物が取り残されていた）
+  fut.filter(p => isLo(p) && live.includes(p.date) && !isOut(p) && !isSik(p) && p.recipeId !== RICE_AM && p.recipeId !== RICE_LD && !/ごはん|ご飯/.test(p.title || "")).forEach(p => {
+    if (!P.some(x => x.recipeId === p.recipeId && !isLo(x) && x.date <= p.date && x.date >= shiftDay(p.date, -7))) add("ng", "残り物", `${dm(p.date, p.meal)}「${p.title}」は残り物なのに、元の料理を作る日が無い`); });
   // 期限までに使い切れない食材
   try { wasteRaw(P.filter(p => p.date >= t), we).forEach(x => add("ng", "使い切り", `${x.s.name} ${x.left}が期限（${fmtDay(x.s.exp)}）までに使い切れない`)); } catch (e) {}
   // 納豆は週2回・牛乳は週3回まで（朝）
