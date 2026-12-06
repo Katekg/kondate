@@ -2035,7 +2035,13 @@ window.addEventListener("unhandledrejection", e => {
 // ただし閉じたあとにプログラムが自分で位置を変えたとき（「一番上へ」など）は、そちらを優先する
 const _scrollTo = window.scrollTo.bind(window); let _lastScroll = 0;
 window.scrollTo = (...a) => { _lastScroll = Date.now(); return _scrollTo(...a); };
-function openSheet(html) { $("sheetBody").dataset.slot = ""; delete $("sheetBody").dataset.nutri; if ($("sheet").hidden) S.sheetY = { y: window.scrollY, tab: S.tab, draft: !!S.draft }; $("sheetBody").innerHTML = html; $("sheet").hidden = false; document.documentElement.classList.add("sheetOpen"); fitSheet(); }
+function openSheet(html) { $("sheetBody").dataset.slot = ""; delete $("sheetBody").dataset.nutri; if ($("sheet").hidden) S.sheetY = { y: window.scrollY, tab: S.tab, draft: !!S.draft }; $("sheetBody").innerHTML = html; $("sheet").hidden = false; document.documentElement.classList.add("sheetOpen"); fitSheet(); sheetMark(); }
+// 背景を押したら閉じる。開いたときの入力欄の値を控えておき、何か変えていたら確かめてから閉じる
+let sheet0 = "", sheetTouched = false;
+function sheetSnap() { return JSON.stringify([...$("sheetBody").querySelectorAll("input,textarea,select")].map(i => i.type === "checkbox" || i.type === "radio" ? i.checked : i.value)); }
+function sheetMark() { sheetTouched = false; sheet0 = sheetSnap(); setTimeout(() => { if (!sheetTouched && !$("sheet").hidden) sheet0 = sheetSnap(); }, 150); }
+["input", "change"].forEach(ev => $("sheetBody").addEventListener(ev, e => { if (e.isTrusted) sheetTouched = true; }, true));
+function sheetLeave() { if (!sheetTouched || sheetSnap() === sheet0 || confirm("入力中の内容を捨てて閉じますか？")) closeSheet(); }
 function closeSheet() {
   $("sheet").hidden = true; document.documentElement.classList.remove("sheetOpen");
   const o = S.sheetY, t0 = Date.now(); if (!o) return; S.sheetY = null;
@@ -2056,7 +2062,7 @@ document.addEventListener("focusin", e => {
   const t = e.target; if (!t.closest || !t.closest("#sheetBody") || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
   setTimeout(() => { fitSheet(); t.scrollIntoView({ block: "center", behavior: "smooth" }); }, 350);
 });
-$("sheetBg").onclick = closeSheet;
+$("sheetBg").onclick = sheetLeave;
 // 買い物の週: いつものスーパーは火曜がポイント3倍（還元1.5%）、10日・25日が5%オフ。5%オフの方が得なので、
 // 週は火曜はじまりにして、10日・25日が来たらその前日で週を閉じ、10日・25日からまた始める（その次の火曜からはいつもの週）。
 // 5%オフの日の前日・翌日が火曜のときは、1日だけの週にならないように、その火曜は週の始まりにしない（買い物は5%オフの日にまとめる）
