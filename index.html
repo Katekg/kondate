@@ -798,6 +798,30 @@ main.fill .daycard .mcards { justify-content: space-evenly; }
 #flList .nmt { flex: 1; min-width: 0; font-weight: 700; }
 #flList .nmt small { display: block; font-weight: 400; font-size: .74rem; color: var(--muted); }
 #flList .flIn { flex: none; }
+/* 2026-12-06: パソコン版の見え方（html.pc のときだけ。スマホ版は変えない）。上の小さいアイコンで切り替える */
+.layrow { display: flex; justify-content: flex-end; margin-bottom: -6px; }
+.lay { display: inline-flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.layb { border: 0; background: none; padding: 2px 6px; border-radius: 999px; color: var(--muted); cursor: pointer; display: grid; place-items: center; line-height: 0; }
+.layb svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.layb[aria-pressed="true"] { background: var(--lav); color: var(--accent); }
+html.pc #app { box-sizing: border-box; max-width: 1180px; padding: 22px 28px 40px 152px; }
+html.pc #app > .layrow { grid-column: 1 / -1; }
+html.pc .tabs { top: 22px; bottom: auto; left: max(24px, calc(50% - 566px)); right: auto; width: 104px; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); background: var(--surface); }
+html.pc .tabs button { padding: 10px 0; border-radius: 16px; }
+html.pc.lock, html.pc.lock body { overflow: visible; height: auto; }
+html.pc #app.fill { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: start; height: auto; min-height: 0; overflow: visible; padding-bottom: 40px; }
+html.pc #app.fill > :not(.daycard):not(.layrow) { grid-column: 1; }
+html.pc #app.fill > .daycard { grid-column: 2; grid-row: 2 / span 20; display: grid; overflow: visible; }
+html.pc #app.fill .daycard .mcards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+html.pc #app.fill .daycard .mcard { overflow: visible; }
+html.pc #app .rlist { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+html.pc #app #sbList, html.pc #app .exlist { display: block; columns: 2 320px; column-gap: 22px; }
+html.pc #app #sbList > li, html.pc #app .exlist > li { break-inside: avoid; }
+html.pc #app[data-view="tools"] { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+html.pc #app[data-view="tools"] > :not(.toolcard) { grid-column: 1 / -1; }
+html.pc .sheet { justify-items: center; align-items: center; }
+html.pc .sheet-body { box-sizing: border-box; width: min(800px, calc(100% - 40px)); border-radius: 20px; padding-bottom: 20px; }
+html.pc .ovl, html.pc .cook { padding-left: max(14px, calc(50% - 400px)); padding-right: max(14px, calc(50% - 400px)); }
 </style>
 </head>
 <body>
@@ -830,6 +854,25 @@ async function checkUpdate() {
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
 setTimeout(checkUpdate, 3000);
+// 2026-12-06: パソコンでは開いたまま裏に回らないことが多いので、窓に戻ったときと5分ごと（画面に出ている間だけ）にも確かめる（確認は1分に1回まで）
+window.addEventListener("focus", checkUpdate);
+setInterval(() => { if (document.visibilityState === "visible") checkUpdate(); }, 5 * 60 * 1000);
+// 2026-12-06: パソコン版の見え方。上の小さいアイコン（スマホ・パソコン）で切り替える。選んだ方を端末に覚え、選んでいなければ画面の幅（900px以上でパソコン版）で決める
+const LAYOUT_KEY = "kdLayout";
+const layoutMode = () => { let v = null; try { v = localStorage.getItem(LAYOUT_KEY); } catch (e) {} return v === "pc" || v === "sp" ? v : (window.innerWidth >= 900 ? "pc" : "sp"); };
+const isPc = () => document.documentElement.classList.contains("pc");
+const LAY_ICON = { sp: `<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>`, pc: `<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/>` };
+const layHtml = () => { const m = layoutMode(); return `<div class="layrow"><span class="lay" role="group" aria-label="表示の切り替え">${[["sp", "スマホ版"], ["pc", "パソコン版"]].map(([k, l]) => `<button type="button" class="layb" data-lay="${k}" aria-pressed="${m === k}" title="${l}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${LAY_ICON[k]}</svg></button>`).join("")}</span></div>`; };
+function applyLayout() {
+  const was = isPc(); document.documentElement.classList.toggle("pc", layoutMode() === "pc");
+  document.querySelectorAll(".layb").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.lay === layoutMode())));
+  if (was !== isPc() && typeof fitDay === "function" && typeof S !== "undefined" && S.tab === "menu") try { fitDay(); } catch (e) {}
+}
+applyLayout(); window.addEventListener("resize", applyLayout);
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".layb"); if (!b) return; try { localStorage.setItem(LAYOUT_KEY, b.dataset.lay); } catch (x) {} applyLayout(); });
+// 画面を描き直すたびに、一番上にアイコンを置き直す
+function layEnsure() { const a = document.getElementById("app"); if (a && !a.querySelector(":scope > .layrow")) a.insertAdjacentHTML("afterbegin", layHtml()); }
+new MutationObserver(layEnsure).observe(document.getElementById("app"), { childList: true });
 // ===== テスト版（URLに ?test を付けて開く・2026-11-25）=====
 // 本番のシートは読むだけ。在庫・献立・設定などの変更は「テスト用データ」（設定シートの1行と、この端末）にだけ保存する
 const TEST = (() => { try { return /(^|[?&])test(=1|=on)?($|&)/.test(location.search.slice(1)); } catch (e) { return false; } })();
@@ -1926,6 +1969,7 @@ function draw() {
   $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" ${S.tab === k ? "aria-current" : ""}>${l}${k === "stock" && n ? `<span class="badge">${n}</span>` : ""}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.stockSort = false; draw(); window.scrollTo(0, 0); });
   $("app").classList.remove("fill", "cmp1", "cmp2", "cmp3"); document.documentElement.classList.remove("lock");
+  $("app").dataset.view = S.tab;
   ({ menu: drawMenu, stock: drawStock, recipes: drawRecipes, tools: drawTools })[S.tab]();
 
   jobBanner(); { const f = $("aiFab"); if (f) f.remove(); }
@@ -1939,7 +1983,7 @@ function fitDay() {
     const tabs = $("tabs"), dc = document.querySelector("#app .daycard"), last = [...document.querySelectorAll("#app .daycard .mcard")].pop();
     if (!last) return false;
     const lb = last.getBoundingClientRect().bottom;   // 一番下の食事の枠の下の端が、日のカードの中と、下のタブより上にあれば収まっている
-    return cut || (dc && dc.scrollHeight > dc.clientHeight + 2) || (dc && lb > dc.getBoundingClientRect().bottom + 1) || !!(tabs && lb > tabs.getBoundingClientRect().top + 1);
+    return cut || (dc && dc.scrollHeight > dc.clientHeight + 2) || (dc && lb > dc.getBoundingClientRect().bottom + 1) || !!(tabs && !isPc() && lb > tabs.getBoundingClientRect().top + 1);
   };
   const run1 = () => {
     const app = $("app"); app.classList.remove("cmp1", "cmp2", "cmp3");
